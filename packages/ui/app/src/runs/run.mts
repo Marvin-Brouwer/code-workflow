@@ -87,12 +87,21 @@ export const RunPage = component<RunPageOptions>({
 		// The request forms stay as they are while the run waits on them, so a refresh doesn't clear what's typed.
 		let shownRequests = ''
 
+		// One action at a time, so a double click doesn't send a second one that's refused.
+		let acting = false
 		const act = async (record: RunRecord, action: RunAction, label: string) => {
-			const question = await askBefore(record, action, signal)
-			// Aborted, the question can't be read, and the action's own answer below is aborted too.
-			if (question !== undefined && !(await confirmed(buttons, { message: question, confirmLabel: label }))) return
-			const answer = await actOn(id, action, signal)
-			status.textContent = answer.ok ? '' : answer.error
+			if (acting) return
+			acting = true
+			try {
+				const question = await askBefore(record, action, signal)
+				// Aborted, the question can't be read, and the action's own answer below is aborted too.
+				if (question !== undefined && !(await confirmed(buttons, { message: question, confirmLabel: label }))) return
+				const answer = await actOn(id, action, signal)
+				if (signal.aborted) return
+				status.textContent = answer.ok ? '' : answer.error
+			} finally {
+				acting = false
+			}
 		}
 
 		const waitingView = (record: RunRecord): HTMLElement[] => {
