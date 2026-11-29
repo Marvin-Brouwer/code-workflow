@@ -11,13 +11,21 @@ export const standInSchedule = '0 3 * * *'
 const builtAt = '2026-11-23T08:00:00.000Z'
 
 /** Where a run record keeps its usage: `liveUsage` while it goes on, `usage` once it's over. */
-const usageField = (kind: 'live' | 'final') => (kind === 'live' ? 'liveUsage' : 'usage')
+const usageFields = { live: 'liveUsage', final: 'usage' } as const
+
+/** The model the stand-in's agent uses. */
+export const standInModel = 'claude-sonnet-5-5'
+
+/** What each request of the stand-in's model reads. */
+export const inputTokensPerRequest = 100
+/** Output tokens a stand-in model request uses. */
+const outputTokensPerRequest = 10
 
 /** What the stand-in's one model used over so many requests. */
 const modelUsage = (requests: number) => ({
 	requests,
-	inputTokens: requests * 100,
-	outputTokens: requests * 10,
+	inputTokens: requests * inputTokensPerRequest,
+	outputTokens: requests * outputTokensPerRequest,
 	cacheReadTokens: 0,
 	cacheWriteTokens: 0,
 	costUsd: 0,
@@ -72,7 +80,7 @@ const app = {
 				{ name: 'anthropic', kind: 'anthropic' },
 				{ name: 'proxy', kind: 'openrouter', baseUrl: 'https://llm-proxy.example.com/api/v1' },
 			],
-			models: [['claude-sonnet-5-5']],
+			models: [[standInModel]],
 		},
 	},
 }
@@ -87,7 +95,7 @@ interface StandInRun {
 	input?: unknown
 	/** The app version it started on. */
 	version: string
-	usage?: { kind: 'live' | 'final'; requests: number } | undefined
+	usage?: { kind: keyof typeof usageFields; requests: number } | undefined
 }
 
 /** The width of the number after the `f` in a stand-in run id, so the id is as long as the engine's. */
@@ -142,7 +150,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			},
 			status: run.status,
 			...(run.archivedAt === undefined ? {} : { archivedAt: run.archivedAt }),
-			...(run.usage === undefined ? {} : { [usageField(run.usage.kind)]: { 'claude-sonnet-5-5': modelUsage(run.usage.requests) } }),
+			...(run.usage === undefined ? {} : { [usageFields[run.usage.kind]]: { [standInModel]: modelUsage(run.usage.requests) } }),
 			cursor: 0,
 			pending: run.pending,
 			createdAt: builtAt,
@@ -165,7 +173,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 		const gatewayHome = await openEngineGatewayHome(home, context.req.raw.signal, { keychain: false })
 		const names = await gatewayHome.credentials.names(context.req.raw.signal)
 		const providerKey = {
-			message: 'Provider anthropic offers model claude-sonnet-5-5 but has no API key. Set it with `mesh-flow provider key anthropic`.',
+			message: `Provider anthropic offers model ${standInModel} but has no API key. Set it with \`mesh-flow provider key anthropic\`.`,
 			fix: { kind: 'provider-key', provider: 'anthropic' },
 		}
 		const githubToken = {
@@ -198,7 +206,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			result: '{"title":"The dice roll a 7"}',
 		})
 		// What a sandbox writes can carry markup meant to run in the page: it has to show as text.
-		const loop = event(run, 'loop', root, { model: 'claude-sonnet-5-5' })
+		const loop = event(run, 'loop', root, { model: standInModel })
 		event(run, 'turn', loop, { turn: 1, text: '<script>window.injected = true</script>' })
 		event(run, 'tool-call', loop, {
 			tool: 'read',

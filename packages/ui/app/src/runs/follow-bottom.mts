@@ -55,9 +55,14 @@ export function followBottom(abortSignal: AbortSignal, following: (isFollowing: 
 	// What grows after a draw, such as the run's input once it's read, is followed too.
 	const growing = new ResizeObserver(follow)
 	growing.observe(document.body)
-	abortSignal.addEventListener('abort', () => {
-		growing.disconnect()
-	})
+	if (abortSignal.aborted) growing.disconnect()
+	abortSignal.addEventListener(
+		'abort',
+		() => {
+			growing.disconnect()
+		},
+		{ once: true },
+	)
 	return {
 		follow,
 		tail: () => {

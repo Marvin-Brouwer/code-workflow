@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { duration } from '@mesh-flow/duration'
 import { mergeUsage, type AcceptedCall, type Gateway, type MissingSetting, type RunUsage } from '@mesh-flow/gateway'
 import {
@@ -114,11 +115,20 @@ interface ActiveRun {
 /** Which sandbox a run record points at. */
 type SandboxReference = NonNullable<RunRecord['sandbox']>
 
+/** How often a run's live usage is saved at most, so an agent's every model call doesn't save the record. */
+const liveUsageEvery = duration.of('2s')
+
 /** How long cleaning up after a run, such as removing its sandbox, may take. */
 const cleanupTimeout = duration.of('1m')
 
 /** How long starting a run from a trigger may take: copying the app and saving the record. */
 export const startRunTimeout = duration.of('1m')
+
+/** A run's live usage save loop. */
+interface LiveUsageSave {
+	/** Set when a model call ends while the loop saves, so it saves once more. */
+	again: boolean
+}
 
 /**
  * The host process's view of runs: it starts each run in its own sandbox, relays requests and
@@ -153,6 +163,8 @@ export class Engine {
 	readonly #answering = new Set<string>()
 	/** Runs with a key that are being started, so a second start with the key waits for the first. */
 	readonly #keyed = new Map<string, Promise<RunRecord>>()
+	/** The runs whose live usage is being saved. */
+	readonly #liveUsageSaves = new Map<RunId, LiveUsageSave>()
 	#closing: Promise<void> | undefined
 
 	private constructor(options: EngineOptions) {
@@ -241,8 +253,10 @@ export class Engine {
 	}
 
 	/** What the run was started with: its workflow's parameters, as the trigger gave them. `undefined` for a workflow without any. */
-	async input(id: string): Promise<unknown> {
+	async input(id: string, abortSignal: AbortSignal): Promise<unknown> {
+		abortSignal.throwIfAborted()
 		const start = await this.#store.loadStart(this.get(id))
+		abortSignal.throwIfAborted()
 		return start.mode === 'run' ? start.input : undefined
 	}
 
@@ -608,9 +622,8 @@ export class Engine {
 				// Saved with the cursor, so an outcome that was read can't be lost. The sandbox goes after.
 				const { sandbox } = this.get(id)
 				const usage = await this.#closeGateway(id)
-				await this.#update(id, { ...outcome, cursor: delivery.cursor, sandbox: undefined, pending: [], usage, liveUsage: undefined }, [
-					'running',
-				])
+				const finished = { ...outcome, cursor: delivery.cursor, sandbox: undefined, pending: [], usage, liveUsage: undefined }
+				await this.#update(id, finished, ['running'])
 				if (sandbox) await this.#discard(id, sandbox)
 				return
 			}
@@ -681,10 +694,10 @@ export class Engine {
 				// What the answer names, such as a package, is in the sandbox before the answer.
 				if (staged !== undefined) await channel.stage(stagedFileName(call.id), staged, abortSignal)
 				await this.#answerFromGateway(id, channel, call.id, answer, abortSignal)
-				// Only shown: a usage that can't be read or saved now is in `usage` once the run is over.
+				// Only for showing: a usage that can't be read or saved now is in `usage` once the run is over.
 				if (call.call.type === 'model')
-					await this.#showUsage(id, abortSignal).catch((error: unknown) => {
-						if (!abortSignal.aborted) this.#log(`Showing the usage of run ${id} failed: ${messageOf(error)}`)
+					await this.#saveLiveUsage(id, abortSignal).catch((error: unknown) => {
+						if (!abortSignal.aborted) this.#log(`Saving the live usage of run ${id} failed: ${messageOf(error)}`)
 					})
 			})
 			.catch(async (error: unknown) => {
@@ -738,14 +751,34 @@ export class Engine {
 
 	/**
 	 * Puts what the run used so far on its record, as `liveUsage`, so it shows while the run goes on.
-	 * Only while it runs: once it's over, `usage` has it all.
+	 * Only while it runs: once it's over, `usage` has it all. One save per run at a time, each read
+	 * after the last, so model calls that end together can't put an older count over a newer one. A
+	 * call that ends during a save is taken by one more, `liveUsageEvery` later.
 	 */
-	async #showUsage(id: RunId, abortSignal: AbortSignal): Promise<void> {
-		if (this.#gateway === undefined) return
-		const used = await this.#gateway.usage(id, abortSignal)
-		const record = this.get(id)
-		if (record.status !== 'running') return
-		await this.#update(id, { liveUsage: mergeUsage(record.usage ?? {}, used) }, ['running'])
+	async #saveLiveUsage(id: RunId, abortSignal: AbortSignal): Promise<void> {
+		const gateway = this.#gateway
+		if (gateway === undefined) return
+		const saving = this.#liveUsageSaves.get(id)
+		if (saving !== undefined) {
+			saving.again = true
+			return
+		}
+		const save: LiveUsageSave = { again: false }
+		this.#liveUsageSaves.set(id, save)
+		// Set by calls that end while this saves, which the narrowed `save.again` wouldn't show.
+		const anotherCallEnded = (): boolean => save.again
+		try {
+			do {
+				save.again = false
+				const used = await gateway.usage(id, abortSignal)
+				const record = this.get(id)
+				if (record.status !== 'running') return
+				await this.#update(id, { liveUsage: mergeUsage(record.usage ?? {}, used) }, ['running'])
+				if (anotherCallEnded()) await delay(liveUsageEvery.to('ms'), undefined, { signal: abortSignal })
+			} while (anotherCallEnded())
+		} finally {
+			this.#liveUsageSaves.delete(id)
+		}
 	}
 
 	/** Closes the run's gateway endpoints and returns its usage, with that of earlier attempts. */

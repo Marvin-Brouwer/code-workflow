@@ -602,7 +602,7 @@ mailbox.send({ type: 'succeeded' })
 			expect.objectContaining({ resolved: { ok: true, result: { provider: 'work', kind: 'anthropic', model: appModel } } }),
 		])
 	})
-	test('shows what a run used so far while it goes on, and keeps it as its usage once it is over', async () => {
+	test('shows what a run used so far while it goes on, also of calls that end together, and keeps it as its usage once it is over', async () => {
 		// Arrange
 		const sent = vi.fn<typeof fetch>(() =>
 			Promise.resolve(
@@ -624,7 +624,7 @@ const request = {
 	headers: { 'content-type': 'application/json' },
 	body: JSON.stringify({ model: '${appModel}', max_tokens: 10, messages: [] }),
 }
-await call('call-1', { type: 'model', request }, grant.tokens[0])
+await Promise.all([call('call-1', { type: 'model', request }, grant.tokens[0]), call('call-2', { type: 'model', request }, grant.tokens[1])])
 mailbox.send({ type: 'request', request: { kind: 'input', id: 'more', question: 'Go on?', fields: {} } })
 await mailbox.answer('more', signal)
 mailbox.send({ type: 'succeeded' })
@@ -632,12 +632,15 @@ mailbox.send({ type: 'succeeded' })
 		)
 		await withKey(gatewayHome, 'sk-test')
 		const run = await engine.startRun({ ...userRun('calls'), input: { story: 'ABC-1' }, abortSignal })
+		const used = { [appModel]: { requests: 2, inputTokens: 24, outputTokens: 6 } }
 
 		// Act
 		const waiting = await vi.waitFor(
 			() => {
 				const record = engine.get(run.id)
-				if (record.pending.length === 0 || record.liveUsage === undefined) throw new Error(`Run is ${record.status}`)
+				// The second save, of both calls, comes a little after the first.
+				if (record.pending.length === 0 || record.liveUsage?.[appModel]?.requests !== used[appModel].requests)
+					throw new Error(`Run is ${record.status}`)
 				return record
 			},
 			{ timeout: duration.of('20s').to('ms'), interval: 50 },
@@ -646,11 +649,10 @@ mailbox.send({ type: 'succeeded' })
 		const over = await untilStatus(engine, run.id, 'succeeded')
 
 		// Assert
-		const used = { [appModel]: { requests: 1, inputTokens: 12, outputTokens: 3 } }
 		expect(waiting.liveUsage).toMatchObject(used)
 		expect(waiting.usage).toBeUndefined()
 		expect(over.usage).toMatchObject(used)
 		expect(over.liveUsage).toBeUndefined()
-		expect(await engine.input(run.id)).toEqual({ story: 'ABC-1' })
+		expect(await engine.input(run.id, abortSignal)).toEqual({ story: 'ABC-1' })
 	})
 })

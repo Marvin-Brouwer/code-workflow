@@ -55,6 +55,24 @@ describe.skipIf(process.platform !== 'linux')('the control API', () => {
 		expect(await client.events(started.id, signal)).toEqual([expect.objectContaining({ type: 'input-answered', value: 'ABC-1' })])
 	})
 
+	test("gives a run's input, none for a run started without, and 404 for an unknown run", async () => {
+		// Arrange
+		const { client } = await serve()
+		await deployThroughApi(client, { ask })
+		const withInput = await client.startRun({ ...userRun('ask', { story: 'ABC-1' }), abortSignal: signal })
+		const withoutInput = await client.startRun({ ...userRun('ask'), abortSignal: signal })
+
+		// Act
+		const given = await client.input(withInput.id, signal)
+		const none = await client.input(withoutInput.id, signal)
+		const unknown = client.input('run-000000000000', signal)
+
+		// Assert
+		expect(given).toEqual({ story: 'ABC-1' })
+		expect(none).toBeUndefined()
+		await expect(unknown).rejects.toMatchObject({ status: 404 })
+	})
+
 	test('deploys an app, as the same version when the tarball is the same, and shows it', async () => {
 		// Arrange
 		const { client } = await serve()

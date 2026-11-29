@@ -7,7 +7,7 @@ import { announce, withOwnStream } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
 import { RunEvent, RunRecord } from '../_shared/runs.mts'
 import { followBottom } from './follow-bottom.mts'
-import { actOn, askBefore, runActions, type RunAction } from './run-actions.mts'
+import { actOn, askBefore, isFinished, runActions, type RunAction } from './run-actions.mts'
 import { RunFacts } from './run-facts.mts'
 import { runFeed } from './run-feed.mts'
 import { RunInput } from './run-input.mts'
@@ -128,7 +128,8 @@ export const RunPage = component<RunPageOptions>({
 			return [
 				create(RunUsage, {
 					usage: used,
-					live: record.liveUsage !== undefined,
+					// A continued run shows its earlier attempts' usage as so far, until its first model call.
+					live: !isFinished(record),
 				}),
 			]
 		}
