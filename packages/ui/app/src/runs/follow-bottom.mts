@@ -6,6 +6,11 @@ function atBottom(): boolean {
 	return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlackPx
 }
 
+/** Whether the whole page fits the window, so there's nothing to scroll. */
+function fitsTheWindow(): boolean {
+	return document.documentElement.scrollHeight <= window.innerHeight
+}
+
 /** Scrolls the page to its bottom. */
 function toBottom(): void {
 	window.scrollTo({ top: document.documentElement.scrollHeight })
@@ -22,19 +27,33 @@ export interface BottomFollower {
 /**
  * Keeps the page at its bottom as a run's steps come in, and as anything else on it grows, until
  * someone scrolls up to read; once they scroll back to the bottom, or `tail` is called, it follows
- * again. `following` hears each change.
+ * again. `followingChanged` hears each change.
  *
  * ```ts
- * const bottom = followBottom(abortSignal, (following) => {
- * 	tailButton.hidden = following
+ * const bottom = followBottom(abortSignal, (isFollowing) => {
+ * 	tailButton.hidden = isFollowing
  * })
  * steps.replaceChildren(...bars)
  * bottom.follow()
  * ```
  */
-export function followBottom(abortSignal: AbortSignal, following: (isFollowing: boolean) => void): BottomFollower {
+export function followBottom(abortSignal: AbortSignal, followingChanged: (isFollowing: boolean) => void): BottomFollower {
 	let isFollowing = true
 	let lastScrollY = window.scrollY
+	const setFollowing = (followsNow: boolean) => {
+		if (followsNow === isFollowing) return
+		isFollowing = followsNow
+		followingChanged(isFollowing)
+	}
+	// A wheel turned up stops following before its scroll: a draw in the same frame would otherwise
+	// take the page back down first, and the scroll would then not be one up.
+	window.addEventListener(
+		'wheel',
+		(event) => {
+			if (event.deltaY < 0 && !fitsTheWindow()) setFollowing(false)
+		},
+		{ passive: true, signal: abortSignal },
+	)
 	// Only scrolling up stops following: content that grew between a scroll to the bottom and its
 	// scroll event leaves the page above the bottom without anyone having scrolled.
 	window.addEventListener(
@@ -42,10 +61,7 @@ export function followBottom(abortSignal: AbortSignal, following: (isFollowing: 
 		() => {
 			const scrolledUp = window.scrollY < lastScrollY
 			lastScrollY = window.scrollY
-			const now = atBottom() || (isFollowing && !scrolledUp)
-			if (now === isFollowing) return
-			isFollowing = now
-			following(isFollowing)
+			setFollowing(atBottom() || (isFollowing && !scrolledUp))
 		},
 		{ passive: true, signal: abortSignal },
 	)
@@ -66,8 +82,7 @@ export function followBottom(abortSignal: AbortSignal, following: (isFollowing: 
 	return {
 		follow,
 		tail: () => {
-			isFollowing = true
-			following(true)
+			setFollowing(true)
 			toBottom()
 		},
 	}

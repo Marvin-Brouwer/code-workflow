@@ -11,6 +11,7 @@ import {
 	standInModel,
 	standInRunId,
 	standInSchedule,
+	type StandInEngine,
 	type StandInOptions,
 } from './support/stand-in-engine.mts'
 
@@ -26,10 +27,10 @@ async function openBrowser(): Promise<Browser> {
 }
 
 /** The built page, served against a stand-in engine, in a new browser page. */
-async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: string }> {
+async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: string; engine: StandInEngine }> {
 	if (!existsSync(builtPage)) throw new Error('Build the page first: pnpm --filter @mesh-flow/ui build')
 	const home = await temporaryDirectory()
-	await standInEngine(home, options)
+	const engine = await standInEngine(home, options)
 	const stopping = new AbortController()
 	const served = await serveUiFrom(builtPage, { home, keychain: false, port: 0, abortSignal: stopping.signal })
 	onTestFinished(async () => {
@@ -39,7 +40,7 @@ async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: 
 	const page = await (await openBrowser()).newPage()
 	// Fail on the step that hangs, not on the test's own timeout.
 	page.setDefaultTimeout(duration.of('10s').to('ms'))
-	return { page, url: served.url }
+	return { page, url: served.url, engine }
 }
 
 /** As `follow-bottom.mts` has it: how close to the bottom counts as at the bottom. */
@@ -235,42 +236,98 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		expect(archivedRows[0]).toContain(stopped)
 	})
 
-	test('asks before continuing a run on an older build, and continues it only on yes', async () => {
+	test('asks before continuing a run on another build, and continues it only on yes', async () => {
 		// Arrange
 		const { page, url } = await openUi({ runs: [{ status: 'stopped', version: 'v0' }] })
+		const run = standInRunId(1)
+		const row = page.getByRole('row', { name: run })
+		const continueButton = page.getByRole('button', { name: `Continue ${run}` })
+		const dialog = page.getByRole('dialog')
 
 		// Act
 		await page.goto(url)
 		await page.goto(new URL('/runs/', url).href)
-		const row = page.getByRole('row', { name: /run-f00000000001/ })
-		const dialog = page.getByRole('dialog')
-		await page.getByRole('button', { name: 'Continue run-f00000000001' }).click()
+		await continueButton.click()
 		const question = await dialog.textContent()
 		await dialog.getByRole('button', { name: 'Cancel' }).click()
 		await dialog.waitFor({ state: 'detached' })
-		const afterCancel = await row.textContent()
-		await page.getByRole('button', { name: 'Continue run-f00000000001' }).click()
+		await continueButton.click()
+		await dialog.waitFor()
+		await page.keyboard.press('Escape')
+		await dialog.waitFor({ state: 'detached' })
+		const afterNo = await row.textContent()
+		await continueButton.click()
 		await dialog.getByRole('button', { name: 'Continue' }).click()
 
 		// Assert
 		expect(question).toContain('build v0')
 		expect(question).toContain('build v1 is deployed')
-		expect(afterCancel).toContain('stopped')
+		expect(afterNo).toContain('stopped')
 		await expect.poll(() => row.textContent()).toContain('starting')
+	})
+
+	test('keeps asking while the runs list redraws under the question', async () => {
+		// Arrange
+		const { page, url, engine } = await openUi({ runs: [{ status: 'stopped', version: 'v0' }, { status: 'stopped' }] })
+		const asked = standInRunId(1)
+		const other = standInRunId(2)
+		const dialog = page.getByRole('dialog')
+
+		// Act
+		await page.goto(url)
+		await page.goto(new URL('/runs/', url).href)
+		await page.getByRole('button', { name: `Continue ${asked}` }).click()
+		await dialog.waitFor()
+		engine.setStatus(other, 'failed')
+		await expect.poll(() => page.getByRole('row', { name: other }).textContent()).toContain('failed')
+		const isStillAsking = await dialog.isVisible()
+		await dialog.getByRole('button', { name: 'Continue' }).click()
+
+		// Assert
+		expect(isStillAsking).toBe(true)
+		await expect.poll(() => page.getByRole('row', { name: asked }).textContent()).toContain('starting')
+	})
+
+	test("takes the question away when the run's page is left, and asks again on it", async () => {
+		// Arrange
+		const { page, url } = await openUi({ runs: [{ status: 'stopped', version: 'v0' }] })
+		const run = standInRunId(1)
+		const continueButton = page.getByRole('button', { name: 'Continue' })
+		const dialog = page.getByRole('dialog')
+
+		// Act
+		await page.goto(url)
+		await page.goto(new URL(`/runs/${run}/`, url).href)
+		await continueButton.click()
+		await dialog.waitFor()
+		await page.goBack()
+		await dialog.waitFor({ state: 'detached' })
+		await page.goForward()
+		await continueButton.click()
+		await dialog.getByRole('button', { name: 'Continue' }).click()
+
+		// Assert
+		await expect.poll(() => page.getByRole('alert').first().textContent()).toBe('')
+		await expect.poll(() => page.getByText('starting').count()).toBeGreaterThan(0)
 	})
 
 	test('shows a tail button once someone scrolls up, which follows the newest steps again', async () => {
 		// Arrange
 		const { page, url } = await openUi({ runs: [{ status: 'stopped' }] })
+		const run = standInRunId(1)
 		// Short, so the run page doesn't fit.
 		await page.setViewportSize({ width: 1000, height: 200 })
 		const tail = page.getByRole('button', { name: 'Tail' })
 
 		// Act
 		await page.goto(url)
-		await page.goto(new URL('/runs/run-f00000000001/', url).href)
+		await page.goto(new URL(`/runs/${run}/`, url).href)
 		await expect.poll(() => page.evaluate(atBottom)).toBe(true)
 		const shownWhileFollowing = await tail.isVisible()
+		await page.evaluate('window.scrollTo(0, 0)')
+		await tail.waitFor()
+		await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+		await tail.waitFor({ state: 'hidden' })
 		await page.evaluate('window.scrollTo(0, 0)')
 		await tail.waitFor()
 		await tail.click()

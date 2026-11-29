@@ -1,13 +1,12 @@
 import { choice, component } from '@rooted/components'
 import { z } from 'zod'
-import { confirmed } from '../_layout/confirm-dialog.mts'
 import { read } from '../_shared/api.mts'
 import { followStream } from '../_shared/follow-stream.mts'
 import { announce, withOwnStream } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
 import { RunEvent, RunRecord } from '../_shared/runs.mts'
 import { followBottom } from './follow-bottom.mts'
-import { actOn, askBefore, isFinished, runActions, type RunAction } from './run-actions.mts'
+import { confirmedAction, isFinished, runActions, type RunAction } from './run-actions.mts'
 import { RunFacts } from './run-facts.mts'
 import { runFeed } from './run-feed.mts'
 import { RunInput } from './run-input.mts'
@@ -60,9 +59,8 @@ export const RunPage = component<RunPageOptions>({
 		const usage = element('section', {
 			classes: styles.section,
 		})
-		const bottom = followBottom(signal, (following) => {
-			tailButton.hidden = following
-		})
+		// Questions go here, which no redraw empties.
+		const dialogs = element('div')
 		const tailButton = element('button', {
 			type: 'button',
 			classes: styles.tail,
@@ -75,7 +73,10 @@ export const RunPage = component<RunPageOptions>({
 				},
 			},
 		})
-		append(heading, facts, buttons, status, input, steps, waiting, usage, tailButton)
+		const bottom = followBottom(signal, (isFollowing) => {
+			tailButton.hidden = isFollowing
+		})
+		append(heading, facts, buttons, status, input, steps, waiting, usage, tailButton, dialogs)
 
 		const opened = new Map<string, boolean>()
 		const open: OpenState = {
@@ -93,11 +94,8 @@ export const RunPage = component<RunPageOptions>({
 			if (acting) return
 			acting = true
 			try {
-				const question = await askBefore(record, action, signal)
-				// Aborted, the question can't be read, and the action's own answer below is aborted too.
-				if (question !== undefined && !(await confirmed(buttons, { message: question, confirmLabel: label }))) return
-				const answer = await actOn(id, action, signal)
-				if (signal.aborted) return
+				const answer = await confirmedAction(dialogs, record, action, label, signal)
+				if (answer === undefined || signal.aborted) return
 				status.textContent = answer.ok ? '' : answer.error
 			} finally {
 				acting = false
