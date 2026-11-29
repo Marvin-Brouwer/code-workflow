@@ -124,6 +124,12 @@ const cleanupTimeout = duration.of('1m')
 /** How long starting a run from a trigger may take: copying the app and saving the record. */
 export const startRunTimeout = duration.of('1m')
 
+/** A run's live usage save loop. */
+interface LiveUsageSave {
+	/** Set when a model call ends while the loop saves, so it saves once more. */
+	again: boolean
+}
+
 /**
  * The host process's view of runs: it starts each run in its own sandbox, relays requests and
  * answers through the sandbox's mailbox, pauses everything on shutdown and reconciles on start.
@@ -157,8 +163,8 @@ export class Engine {
 	readonly #answering = new Set<string>()
 	/** Runs with a key that are being started, so a second start with the key waits for the first. */
 	readonly #keyed = new Map<string, Promise<RunRecord>>()
-	/** The runs whose live usage is being saved, and whether a model call ended meanwhile. */
-	readonly #liveUsageSaves = new Map<RunId, { again: boolean }>()
+	/** The runs whose live usage is being saved. */
+	readonly #liveUsageSaves = new Map<RunId, LiveUsageSave>()
 	#closing: Promise<void> | undefined
 
 	private constructor(options: EngineOptions) {
@@ -757,7 +763,7 @@ export class Engine {
 			saving.again = true
 			return
 		}
-		const save = { again: false }
+		const save: LiveUsageSave = { again: false }
 		this.#liveUsageSaves.set(id, save)
 		// Set by calls that end while this saves, which the narrowed `save.again` wouldn't show.
 		const anotherCallEnded = (): boolean => save.again

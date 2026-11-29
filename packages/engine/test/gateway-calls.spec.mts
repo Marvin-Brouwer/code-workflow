@@ -632,13 +632,15 @@ mailbox.send({ type: 'succeeded' })
 		)
 		await withKey(gatewayHome, 'sk-test')
 		const run = await engine.startRun({ ...userRun('calls'), input: { story: 'ABC-1' }, abortSignal })
+		const used = { [appModel]: { requests: 2, inputTokens: 24, outputTokens: 6 } }
 
 		// Act
 		const waiting = await vi.waitFor(
 			() => {
 				const record = engine.get(run.id)
 				// The second save, of both calls, comes a little after the first.
-				if (record.pending.length === 0 || record.liveUsage?.[appModel]?.requests !== 2) throw new Error(`Run is ${record.status}`)
+				if (record.pending.length === 0 || record.liveUsage?.[appModel]?.requests !== used[appModel].requests)
+					throw new Error(`Run is ${record.status}`)
 				return record
 			},
 			{ timeout: duration.of('20s').to('ms'), interval: 50 },
@@ -647,7 +649,6 @@ mailbox.send({ type: 'succeeded' })
 		const over = await untilStatus(engine, run.id, 'succeeded')
 
 		// Assert
-		const used = { [appModel]: { requests: 2, inputTokens: 24, outputTokens: 6 } }
 		expect(waiting.liveUsage).toMatchObject(used)
 		expect(waiting.usage).toBeUndefined()
 		expect(over.usage).toMatchObject(used)

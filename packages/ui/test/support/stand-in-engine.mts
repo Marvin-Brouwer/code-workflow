@@ -18,12 +18,14 @@ export const standInModel = 'claude-sonnet-5-5'
 
 /** What each request of the stand-in's model reads. */
 export const inputTokensPerRequest = 100
+/** Output tokens a stand-in model request uses. */
+const outputTokensPerRequest = 10
 
 /** What the stand-in's one model used over so many requests. */
 const modelUsage = (requests: number) => ({
 	requests,
 	inputTokens: requests * inputTokensPerRequest,
-	outputTokens: requests * 10,
+	outputTokens: requests * outputTokensPerRequest,
 	cacheReadTokens: 0,
 	cacheWriteTokens: 0,
 	costUsd: 0,
