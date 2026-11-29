@@ -49,6 +49,12 @@ const bottomSlackPx = 48
 /** Whether the page is scrolled to its bottom, as the run view follows it: run in the page. */
 const atBottom = `window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - ${String(bottomSlackPx)}`
 
+/**
+ * Whether the page is scrolled down to its bottom, as opposed to fitting the window while it's
+ * still being drawn, where a scroll to the top scrolls nothing: run in the page.
+ */
+const scrolledToBottom = `window.scrollY > 0 && ${atBottom}`
+
 describe.skipIf(process.platform === 'win32')('the page', () => {
 	test('starts a run through the wizard, and answers its question as it comes in', async () => {
 		// Arrange
@@ -322,7 +328,7 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		// Act
 		await page.goto(url)
 		await page.goto(new URL(`/runs/${run}/`, url).href)
-		await expect.poll(() => page.evaluate(atBottom)).toBe(true)
+		await expect.poll(() => page.evaluate(scrolledToBottom)).toBe(true)
 		const shownWhileFollowing = await tail.isVisible()
 		await page.evaluate('window.scrollTo(0, 0)')
 		await tail.waitFor()
