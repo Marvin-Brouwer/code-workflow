@@ -82,6 +82,9 @@ function runPath(run: string): string {
 	return `/runs/${encodeURIComponent(run)}`
 }
 
+/** What `GET /runs/:run/input` answers: the run's input, left out for a workflow without one. */
+const RunInputAnswer = z.object({ input: z.unknown().optional() })
+
 /** A client for the engine that serves on `socketPath`. */
 export function controlClient(socketPath: string): ControlClient {
 	const act = (action: 'stop' | 'resume' | 'restart' | 'archive' | 'unarchive') => (run: string, abortSignal: AbortSignal) =>
@@ -90,7 +93,7 @@ export function controlClient(socketPath: string): ControlClient {
 		list: (abortSignal) => call(socketPath, z.array(RunRecord), 'GET', '/runs', undefined, abortSignal),
 		get: (run, abortSignal) => call(socketPath, RunRecord, 'GET', runPath(run), undefined, abortSignal),
 		input: async (run, abortSignal) =>
-			(await call(socketPath, z.object({ input: z.unknown().optional() }), 'GET', `${runPath(run)}/input`, undefined, abortSignal)).input,
+			(await call(socketPath, RunInputAnswer, 'GET', `${runPath(run)}/input`, undefined, abortSignal)).input,
 		events: (run, abortSignal) => call(socketPath, z.array(RuntimeEvent), 'GET', `${runPath(run)}/events`, undefined, abortSignal),
 		startRun: ({ trigger, input, key, abortSignal }) => call(socketPath, RunRecord, 'POST', '/runs', { trigger, input, key }, abortSignal),
 		answer: (run, requestId, value, abortSignal) =>
