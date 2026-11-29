@@ -1,10 +1,11 @@
-import { component } from '@rooted/components'
-import { z } from 'zod'
+import { choice, component } from '@rooted/components'
 import { read } from '../_shared/api.mts'
+import { RunInputAnswer } from '../_shared/runs.mts'
 import styles from './run.css'
 
-/** The run whose input is shown. */
+/** Which run's input to show. */
 interface RunInputOptions {
+	/** The id of the run whose input is shown. */
 	readonly run: string
 }
 
@@ -13,7 +14,7 @@ export const RunInput = component<RunInputOptions>({
 	name: 'run-input',
 	styles,
 	async onMount({ append, element, options, signal }) {
-		const answer = await read(`/engine/runs/${encodeURIComponent(options.run)}/input`, z.object({ input: z.unknown().optional() }), signal)
+		const answer = await read(`/engine/runs/${encodeURIComponent(options.run)}/input`, RunInputAnswer, signal)
 		if (signal.aborted) return
 		if (!answer.ok) {
 			append(
@@ -24,13 +25,14 @@ export const RunInput = component<RunInputOptions>({
 			)
 			return
 		}
+		const { input } = answer.value
 		append(
 			element('h2', {
 				textContent: 'Input',
 			}),
 			element('pre', {
 				classes: styles.input,
-				textContent: answer.value.input === undefined ? 'No input.' : JSON.stringify(answer.value.input, undefined, '\t'),
+				textContent: choice(input === undefined, 'No input.', JSON.stringify(input, undefined, '\t')),
 			}),
 		)
 	},

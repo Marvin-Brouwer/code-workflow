@@ -48,6 +48,9 @@ export const RunRecord = z.looseObject({
 })
 export type RunRecord = z.infer<typeof RunRecord>
 
+/** What the engine answers for a run's input: left out for a workflow without one. */
+export const RunInputAnswer = z.object({ input: z.unknown().optional() })
+
 /**
  * One node of a run's event tree, as `RuntimeEvent` in `@mesh-flow/protocol`: its own fields besides
  * these depend on its type.
