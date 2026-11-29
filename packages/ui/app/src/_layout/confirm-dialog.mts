@@ -11,20 +11,20 @@ export interface Question {
 
 /** What the dialog asks, and where its answer goes. */
 interface ConfirmDialogOptions extends Question {
-	/** Hears the answer once: `true` for yes, `false` for Cancel or Escape. */
-	readonly answer: (confirmed: boolean) => void
+	/** Hears the answer: `true` for yes, `false` for Cancel, Escape, or the dialog leaving the page. */
+	readonly answer: (isConfirmed: boolean) => void
 }
 
 /** A modal question with Cancel and a yes button, open as soon as it's on the page. */
 const ConfirmDialog = component<ConfirmDialogOptions>({
 	name: 'confirm-dialog',
-	onMount({ append, element, options }) {
-		let saidYes = false
+	onMount({ append, element, options, signal }) {
+		let isConfirmed = false
 		const dialog = element('dialog', {
 			on: {
 				// Also on Escape, which closes it without a button.
 				close() {
-					options.answer(saidYes)
+					options.answer(isConfirmed)
 				},
 			},
 			children: [
@@ -41,7 +41,7 @@ const ConfirmDialog = component<ConfirmDialogOptions>({
 							textContent: options.confirmLabel,
 							on: {
 								click() {
-									saidYes = true
+									isConfirmed = true
 								},
 							},
 						}),
@@ -50,31 +50,48 @@ const ConfirmDialog = component<ConfirmDialogOptions>({
 			],
 		})
 		append(dialog)
+		// Taking an open dialog off the page doesn't close it: that's a no too.
+		signal.addEventListener(
+			'abort',
+			() => {
+				options.answer(false)
+			},
+			{ once: true },
+		)
 		dialog.showModal()
 	},
 })
 
 /**
  * Asks `question` in a modal dialog put in `place`, and answers whether the person said yes once
- * it closes, taking it off the page again.
+ * it closes, taking it off the page again. `place` must be one the page doesn't redraw, as the
+ * dialog leaving it answers no. Aborting `abortSignal` answers no and takes the dialog away.
  *
  * ```ts
- * const yes = await confirmed(page, {
- * 	message: 'This run started on an older build. Continue on it?',
+ * const isConfirmed = await confirmed(dialogs, {
+ * 	message: 'This run started on another build. Continue on it?',
  * 	confirmLabel: 'Continue',
- * })
- * if (yes) await continueRun()
+ * }, abortSignal)
+ * if (isConfirmed) await continueRun()
  * ```
  */
-export function confirmed(place: HTMLElement, question: Question): Promise<boolean> {
-	return new Promise((resolve) => {
-		const dialog = createComponent(ConfirmDialog, {
-			...question,
-			answer: (isConfirmed) => {
-				dialog.remove()
-				resolve(isConfirmed)
-			},
-		})
-		place.append(dialog)
+export async function confirmed(place: HTMLElement, question: Question, abortSignal: AbortSignal): Promise<boolean> {
+	if (abortSignal.aborted) return false
+	// The first answer counts: a dialog that closes and then leaves the page answers twice.
+	const { promise, resolve } = Promise.withResolvers<boolean>()
+	const dialog = createComponent(ConfirmDialog, {
+		...question,
+		answer: resolve,
 	})
+	const aborted = () => {
+		resolve(false)
+	}
+	abortSignal.addEventListener('abort', aborted, { once: true })
+	place.append(dialog)
+	try {
+		return await promise
+	} finally {
+		abortSignal.removeEventListener('abort', aborted)
+		dialog.remove()
+	}
 }

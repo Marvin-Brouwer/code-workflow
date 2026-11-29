@@ -1,6 +1,8 @@
+import { confirmed } from '../_layout/confirm-dialog.mts'
 import { send, type Answer } from '../_shared/api.mts'
 import { RunRecord, type RunStatus } from '../_shared/runs.mts'
 import { readTheApp } from '../_shared/the-app.mts'
+import { restartQuestion } from './restart-question.mts'
 
 /** What a person can do to a run, as the engine's routes of those names. */
 export type RunAction = 'stop' | 'resume' | 'restart' | 'archive' | 'unarchive'
@@ -76,14 +78,26 @@ export function actOn(id: string, action: RunAction, abortSignal: AbortSignal): 
 	return send('POST', `/engine/runs/${encodeURIComponent(id)}/${action}`, {}, RunRecord, abortSignal)
 }
 
-/**
- * What to ask before `action` on `record`, or `undefined` when it can go ahead: a run continues on
- * the build it started on, so continuing one from an older build than the deployed app runs that
- * older code. When the deployed app can't be read, the engine's answer to the action says why.
- */
+/** What to ask before `action` on `record`, or `undefined` when it can go ahead: see {@link restartQuestion}. */
 export async function askBefore(record: RunRecord, action: RunAction, abortSignal: AbortSignal): Promise<string | undefined> {
 	if (action !== 'restart') return undefined
-	const app = await readTheApp(abortSignal)
-	if (!app.ok || app.value === undefined || app.value.version === record.app.version) return undefined
-	return `This run started on build ${record.app.version}, and build ${app.value.version} is deployed now. Continue runs the run's own, older build, not the deployed one.`
+	return restartQuestion(record.app.version, await readTheApp(abortSignal))
+}
+
+/**
+ * Does `action` to `record` once the person said yes to what {@link askBefore} asks, in a dialog
+ * put in `dialogs`, labelled `label`. Answers `undefined` when they said no or `abortSignal`
+ * aborted before the action was sent.
+ */
+export async function confirmedAction(
+	dialogs: HTMLElement,
+	record: RunRecord,
+	action: RunAction,
+	label: string,
+	abortSignal: AbortSignal,
+): Promise<Answer<RunRecord> | undefined> {
+	const question = await askBefore(record, action, abortSignal)
+	if (abortSignal.aborted) return undefined
+	if (question !== undefined && !(await confirmed(dialogs, { message: question, confirmLabel: label }, abortSignal))) return undefined
+	return actOn(record.id, action, abortSignal)
 }
