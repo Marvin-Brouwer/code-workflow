@@ -288,8 +288,9 @@ describe('github', () => {
 
 		// Assert
 		await expect(run.result).resolves.toMatchObject({ state: 'merged' })
-		expect(comments.mock.calls[0]?.[0]).toMatchObject([{ id: 'review-comment/1', path: 'fix.txt' }])
-		expect(comments.mock.calls[0]?.[0][0]).not.toHaveProperty('line')
+		const handedOver = comments.mock.calls[0]?.[0]
+		expect(handedOver).toMatchObject([{ id: 'review-comment/1', path: 'fix.txt' }])
+		expect(handedOver?.[0]).not.toHaveProperty('line')
 	})
 
 	test('marks a review as being read with a reply on the conversation, which the first answer to the review replaces', async () => {

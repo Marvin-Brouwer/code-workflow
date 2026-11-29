@@ -209,7 +209,7 @@ export function pullRequestHostTools(api: ApiClient): HostTool[] {
 						at: comment.created_at,
 						path: comment.path,
 						// A comment on the whole file, or on a line that's gone since, has no line: GitHub sends null.
-						...(typeof comment.line === 'number' ? { line: comment.line } : {}),
+						...(typeof comment.line !== 'number' ? {} : { line: comment.line }),
 						...(comment.in_reply_to_id === undefined ? {} : { inReplyTo: itemId('review-comment', comment.in_reply_to_id) }),
 					})),
 				...reviews
