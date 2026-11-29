@@ -315,7 +315,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}):
 			}),
 	)
 	return {
-		setStatus: (id: string, status: string) => {
+		setStatus: (id, status) => {
 			const run = found(id)
 			run.status = status
 			changed(run)

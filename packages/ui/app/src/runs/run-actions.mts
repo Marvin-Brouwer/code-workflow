@@ -79,7 +79,7 @@ export function actOn(id: string, action: RunAction, abortSignal: AbortSignal): 
 }
 
 /** What to ask before `action` on `record`, or `undefined` when it can go ahead: see {@link restartQuestion}. */
-export async function askBefore(record: RunRecord, action: RunAction, abortSignal: AbortSignal): Promise<string | undefined> {
+async function askBefore(record: RunRecord, action: RunAction, abortSignal: AbortSignal): Promise<string | undefined> {
 	if (action !== 'restart') return undefined
 	return restartQuestion(record.app.version, await readTheApp(abortSignal))
 }

@@ -6,11 +6,6 @@ function atBottom(): boolean {
 	return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlackPx
 }
 
-/** Whether the whole page fits the window, so there's nothing to scroll. */
-function fitsTheWindow(): boolean {
-	return document.documentElement.scrollHeight <= window.innerHeight
-}
-
 /** Scrolls the page to its bottom. */
 function toBottom(): void {
 	window.scrollTo({ top: document.documentElement.scrollHeight })
@@ -45,15 +40,6 @@ export function followBottom(abortSignal: AbortSignal, followingChanged: (isFoll
 		isFollowing = followsNow
 		followingChanged(isFollowing)
 	}
-	// A wheel turned up stops following before its scroll: a draw in the same frame would otherwise
-	// take the page back down first, and the scroll would then not be one up.
-	window.addEventListener(
-		'wheel',
-		(event) => {
-			if (event.deltaY < 0 && !fitsTheWindow()) setFollowing(false)
-		},
-		{ passive: true, signal: abortSignal },
-	)
 	// Only scrolling up stops following: content that grew between a scroll to the bottom and its
 	// scroll event leaves the page above the bottom without anyone having scrolled.
 	window.addEventListener(

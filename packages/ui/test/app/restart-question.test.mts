@@ -36,13 +36,14 @@ describe('restartQuestion', () => {
 
 	test("asks, with why, when the deployed build can't be read", () => {
 		// Arrange
-		const unread: Answer<Pick<DeployedApp, 'version'>> = { ok: false, error: 'The engine answered 502.' }
+		const whyUnread = 'The engine answered 502.'
+		const unread: Answer<Pick<DeployedApp, 'version'>> = { ok: false, error: whyUnread }
 
 		// Act
 		const question = restartQuestion('v0', unread)
 
 		// Assert
-		expect(question).toContain('The engine answered 502.')
+		expect(question).toContain(whyUnread)
 		expect(question).toContain('v0')
 	})
 })
