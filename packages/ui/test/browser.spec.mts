@@ -55,6 +55,12 @@ const atBottom = `window.innerHeight + window.scrollY >= document.documentElemen
  */
 const scrolledToBottom = `window.scrollY > 0 && ${atBottom}`
 
+/** Scrolls the page to its top: run in the page. */
+const scrollToTop = 'window.scrollTo(0, 0)'
+
+/** Scrolls the page to its bottom, as someone would by hand: run in the page. */
+const scrollToBottom = 'window.scrollTo(0, document.documentElement.scrollHeight)'
+
 describe.skipIf(process.platform === 'win32')('the page', () => {
 	test('starts a run through the wizard, and answers its question as it comes in', async () => {
 		// Arrange
@@ -330,11 +336,11 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		await page.goto(new URL(`/runs/${run}/`, url).href)
 		await expect.poll(() => page.evaluate(scrolledToBottom)).toBe(true)
 		const shownWhileFollowing = await tail.isVisible()
-		await page.evaluate('window.scrollTo(0, 0)')
+		await page.evaluate(scrollToTop)
 		await tail.waitFor()
-		await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+		await page.evaluate(scrollToBottom)
 		await tail.waitFor({ state: 'hidden' })
-		await page.evaluate('window.scrollTo(0, 0)')
+		await page.evaluate(scrollToTop)
 		await tail.waitFor()
 		await tail.click()
 
