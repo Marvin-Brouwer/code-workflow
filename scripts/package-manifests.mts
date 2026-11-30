@@ -12,14 +12,17 @@ const packagesDirectory = fileURLToPath(new URL('../packages', import.meta.url))
 /** A JSON object read as data. */
 const JsonObject = z.record(z.string(), z.unknown())
 
+/** Dependency names to version ranges. */
+const Ranges = z.record(z.string(), z.string())
+
 /** The fields of a package.json the release scripts read; the rest is carried over unchanged. */
 export const PackageManifest = z.looseObject({
 	name: z.string(),
 	version: z.string(),
 	private: z.boolean().optional(),
-	dependencies: z.record(z.string(), z.string()).optional(),
-	peerDependencies: z.record(z.string(), z.string()).optional(),
-	optionalDependencies: z.record(z.string(), z.string()).optional(),
+	dependencies: Ranges.optional(),
+	peerDependencies: Ranges.optional(),
+	optionalDependencies: Ranges.optional(),
 })
 export type PackageManifest = z.infer<typeof PackageManifest>
 

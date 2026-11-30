@@ -7,7 +7,7 @@ Examples, POCs and the root stay private. The plan behind this is
 | Branch | Workflow | Publishes to |
 |---|---|---|
 | `main` | release | `alpha` dist-tag, as `1.0.0-alpha.N` |
-| any, run by hand with `preview` | release | `preview` dist-tag, as `<version>.preview.<run>.<attempt>` |
+| any, run by hand with `preview` | release | `preview` dist-tag, as `0.0.0-preview.<run>.<attempt>` |
 | `main`, run by hand | first publish | `alpha` dist-tag, packages that aren't on npm yet |
 
 While on alpha, the `latest` dist-tag isn't maintained: npm points it at the first publish
@@ -74,6 +74,14 @@ whether it's still needed before moving the range. multi-semantic-release reads 
 internals, which semantic-release 26 no longer has, so `pnpm-workspace.yaml` overrides its
 semantic-release to ours.
 
+## First publish of all packages
+
+Once, before the first release:
+
+1. Create the [`latest` branch](#the-latest-branch).
+2. In the repository's settings, set the default squash merge message to "pull request title".
+3. Do steps 3 to 8 of [Adding a package](#adding-a-package) with `./packages/*` as the filter.
+
 ## Adding a package
 
 Trusted publishing is set per package on npmjs.com, and only on a package that exists. So a new
@@ -83,8 +91,9 @@ package is published once with a token, then switched to OIDC. You need to be an
 1. Scaffold it like the others: `src/_module/<name>.mts`, `exports` with `source`/`types`/`import`,
    `files: ["dist", "README.md"]`, `publishConfig` with the registry, public access and provenance,
    version `1.0.0-alpha.0`, siblings as `workspace:^`. `pnpm lint` checks the manifest.
-2. Merge it on its own, with a `chore:` title, so the release on that merge leaves it alone: it
-   has no trusted publisher yet, so a release of it would fail.
+2. Merge it on its own, with a `chore:` title. It has no trusted publisher yet, so a release of it
+   would fail, and a `chore:` merge releases nothing. Make other packages depend on it in a later
+   pull request, after step 5: until it is tagged, their releases fail.
 3. On npmjs.com: Access Tokens > Generate New Token > Granular Access Token. Read and write, for
    the `@mesh-flow` scope (the package doesn't exist yet, so it can't be picked), expiry 7 days.
 4. Add it to the repository as the secret `NPM_FIRST_PUBLISH_TOKEN`: Settings > Secrets and
@@ -98,9 +107,6 @@ package is published once with a token, then switched to OIDC. You need to be an
 8. Delete the secret and the token.
 
 From then on the release workflow publishes the package over OIDC.
-
-For the very first publish of all packages: create the `latest` branch, set GitHub's squash merge
-default to "pull request title", then do steps 3 to 8 with `./packages/*`.
 
 ## First stable release
 

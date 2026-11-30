@@ -50,8 +50,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm release
-      # Preview versions sort below the released alphas, so only `@preview` installs them, and
-      # each preview package depends on its siblings' previews exactly.
+      # Previews are `0.0.0-preview.<run>.<attempt>`, below every release, so no range picks them
+      # up; each preview pins its siblings' previews exactly.
       - if: ${{ inputs.preview }}
         env:
           PREVIEW_ID: ${{ github.run_number }}.${{ github.run_attempt }}

@@ -23,7 +23,7 @@ package alone.
   dependencies are `workspace:^`, so they publish as caret ranges and npm dedupes them. A fix to
   `@mesh-flow/gitlab` is a gitlab release, not a full suite update.
 - **multi-semantic-release, as in rooted.** It runs on pushes to `main` and reads conventional
-  commits: `feat` is a minor, `fix` and `perf` a patch, `!` or `BREAKING CHANGE` a major, and
+  commits: `feat` is a minor, `fix`, `perf` and `revert` a patch, `!` or `BREAKING CHANGE` a major, and
   `docs`, `chore`, `test` and `ci` release nothing. Each package releases from the commits that
   touch its files. A release of a dependency also releases the packages that depend on it,
   devDependencies included, with caret ranges (`--deps.prefix=^`; the default is an exact

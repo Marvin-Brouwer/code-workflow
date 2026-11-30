@@ -18,10 +18,10 @@ overrides:
   # which no longer has them. This gives it the root's patched 25.
   multi-semantic-release>semantic-release: $semantic-release
 packageExtensions:
-  # As in rooted: semantic-release's plugins load the conventionalcommits preset by name and take
-  # whichever copy resolves, which is the 10.x @commitlint/config-conventional brings in. 10.x needs
-  # conventional-changelog-writer 9, the plugins still ship 8, and 10.4 fails the release notes.
-  # Give the plugins their own 9.x. Drop this once release-notes-generator uses writer 9.
+  # As in rooted. semantic-release's plugins load the conventionalcommits preset by name. The copy
+  # that resolves is the 10.x that @commitlint/config-conventional brings in. 10.x needs
+  # conventional-changelog-writer 9, but the plugins ship writer 8, so release notes fail. This
+  # gives the plugins their own 9.x. Drop it once release-notes-generator uses writer 9.
   '@semantic-release/commit-analyzer':
     dependencies:
       conventional-changelog-conventionalcommits: '^9.3.1'
