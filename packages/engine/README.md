@@ -16,6 +16,8 @@ pnpm add --save-dev @mesh-flow/engine@alpha
 pnpm add @mesh-flow/ui@alpha   # for `mesh-flow ui`
 ```
 
+Update all `@mesh-flow/*` packages together while on alpha (`pnpm update '@mesh-flow/*'`): alphas may break each other.
+
 pnpm 10 runs no install scripts unless the app allows them, and the engine needs `koffi`'s. In the app's `pnpm-workspace.yaml` (`allowBuilds` needs pnpm 10.26 or later):
 
 ```yaml

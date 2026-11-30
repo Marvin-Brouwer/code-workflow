@@ -9,3 +9,22 @@ allowBuilds:
   koffi: true
   protobufjs: true
 minimumReleaseAge: 1440
+patchedDependencies:
+  # Rooted's patch: skip creating a tag that already exists, which squash merges on a prerelease
+  # branch can lead to. See RELEASING.md.
+  semantic-release@^25.0.9: patches/semantic-release@25.patch
+overrides:
+  # multi-semantic-release would otherwise get semantic-release 26, whose internals it reads and
+  # which no longer has them. This gives it the root's patched 25.
+  multi-semantic-release>semantic-release: $semantic-release
+packageExtensions:
+  # As in rooted. semantic-release's plugins load the conventionalcommits preset by name. The copy
+  # that resolves is the 10.x that @commitlint/config-conventional brings in. 10.x needs
+  # conventional-changelog-writer 9, but the plugins ship writer 8, so release notes fail. This
+  # gives the plugins their own 9.x. Drop it once release-notes-generator uses writer 9.
+  '@semantic-release/commit-analyzer':
+    dependencies:
+      conventional-changelog-conventionalcommits: '^9.3.1'
+  '@semantic-release/release-notes-generator':
+    dependencies:
+      conventional-changelog-conventionalcommits: '^9.3.1'

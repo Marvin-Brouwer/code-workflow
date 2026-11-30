@@ -12,7 +12,8 @@ examples do here: `mesh-flow build`, `deploy`, `dev`, `serve`, `ui`. The first u
 big-repo app with data that can't live in this public repository.
 
 Done when: a fresh repository that depends only on published packages builds, deploys and
-completes a run, and a fix to one package ships as a release of that package alone.
+completes a run, and a fix to a leaf package, such as a connector, ships as a release of that
+package alone.
 
 ## Decisions
 
@@ -22,9 +23,10 @@ completes a run, and a fix to one package ships as a release of that package alo
   dependencies are `workspace:^`, so they publish as caret ranges and npm dedupes them. A fix to
   `@mesh-flow/gitlab` is a gitlab release, not a full suite update.
 - **multi-semantic-release, as in rooted.** It runs on pushes to `main` and reads conventional
-  commits: `feat` is a minor, `fix` and `perf` a patch, `!` or `BREAKING CHANGE` a major, and
-  `docs`, `chore`, `test` and `ci` release nothing. Each package releases from the commits that
-  touch its files. A release of a dependency also releases the packages that depend on it.
+  commits: `feat` is a minor, `fix`, `perf` and `revert` a patch, `!` or `BREAKING CHANGE` a major,
+  and `docs`, `chore`, `test` and `ci` release nothing. Each package releases from the commits that
+  touch its files. A release of a dependency also releases the packages that depend on it,
+  devDependencies included, with caret ranges (`--deps.prefix=^`; the default is an exact version).
 - **Trusted publishing (OIDC).** No npm token stays in the repository. A trusted publisher can only
   be set on a package that exists, so each package is published once with a short-lived granular
   token, through a first publish workflow.
@@ -64,7 +66,8 @@ doesn't strip types under `node_modules`. `publishConfig.bin` says so, but only 
 - pnpm packs with `publishConfig` applied, then hands the tarball to `npm publish`. OIDC and
   provenance still come from npm 11.
 
-`workspace:` ranges need nothing extra: multi-semantic-release rewrites them itself.
+`workspace:` ranges need nothing extra: multi-semantic-release rewrites them itself, as caret
+ranges with `--deps.prefix=^`.
 
 ### 3. A package check in lint
 
@@ -76,17 +79,22 @@ manifest points at, and siblings as `workspace:^`.
 
 As in rooted, on Node 26 (npm 11, so OIDC works without switching Node versions):
 
-- `pr-title.yml`: the PR title is a conventional commit (commitlint). The repository squash-merges,
-  so the PR title is the commit semantic-release reads. GitHub's squash default is set to "pull
-  request title".
+- `pr-validate.yml`, as rooted's: every commit and the PR title are conventional commits
+  (commitlint, also as a husky `commit-msg` hook), and a bump level in the job summary shows what
+  the commits would release. The repository squash-merges, so the PR title is the commit
+  semantic-release reads. GitHub's squash default is set to "pull request title" or "pull request
+  title and commit details".
 - `release.yml`: on push to `main`, build, then `multi-semantic-release --ignore-private-packages`
   with `id-token: write`. Tags per package (`@mesh-flow/core@1.0.0-alpha.3`) and GitHub releases
   with generated notes. Run by hand with `preview`, it publishes the branch on a `preview`
   dist-tag instead. Rooted does that from `pack.yml`, but a package's trusted publisher names one
   workflow file, so here it has to be this one.
 - `first-publish.yml`: workflow dispatch with a pnpm filter. It publishes what isn't on npm yet on
-  `alpha` with provenance. The token is a short-lived repository secret, not an input as in rooted,
-  because inputs show in a public repository's run details.
+  `alpha`, with provenance. The token is a short-lived input, as in rooted, masked before any step
+  can print it, and deleted on npmjs.com after the run. It runs only on `main`, where it also tags
+  what it published (`<name>@<version>` plus semantic-release's git note): tags on a branch's
+  commits would be lost in the squash merge, and multi-semantic-release refuses to release a
+  package whose dependency it sees as never released.
 - No `pack.yml`: the install test packs on every PR already.
 
 ### 5. An install test outside the workspace
@@ -114,7 +122,7 @@ only resolve because the workspace hoists them, and types that need a devDepende
   `@alpha`, `koffi` in `allowBuilds` (pnpm 10 blocks install scripts), and `@mesh-flow/*` in
   `minimumReleaseAgeExclude` when the app sets `minimumReleaseAge`, or fresh releases are held back
   for a day.
-- CLAUDE.md: PR titles are conventional commits.
+- CLAUDE.md: commit messages and PR titles are conventional commits.
 
 ## Delivery
 
@@ -123,7 +131,7 @@ As a stack:
 1. Manifests, the package check, the install test, and the engine README section (steps 1 to 3,
    5, and the README part of 6). No publishing yet.
 2. Workflows, `RELEASING.md` and CLAUDE.md (steps 4 and the rest of 6).
-3. Marvin runs first publish for every package and adds the trusted publishers. The next `feat` or
-   `fix` on `main` is the first OIDC release.
+3. Marvin follows RELEASING.md's "First publish of all packages". The next `feat` or `fix` on
+   `main` after that is the first OIDC release.
 
 Then the private big-repo app moves to its own repository and installs from `alpha`.

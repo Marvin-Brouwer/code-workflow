@@ -1,0 +1,60 @@
+name: release
+
+# Pushes to main release every package with releasable commits since its last release, as
+# `1.0.0-alpha.N` on the `alpha` dist-tag (multi-semantic-release, see RELEASING.md). Run by hand
+# with `preview`, it publishes the checked-out branch on the `preview` dist-tag instead, to try a
+# branch in an app before it merges. Both publish over OIDC (npm trusted publishing): each
+# package's trusted publisher names this workflow file, so previews can't live in another one.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Publish this branch on the preview dist-tag instead of releasing
+        type: boolean
+        default: false
+
+permissions:
+  # Release tags, git notes and GitHub releases.
+  contents: write
+  # npm trusted publishing and provenance.
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # multi-semantic-release runs semantic-release for every package at once, and each one
+      # fetches the git notes it keeps channels in. Fetching them once first keeps those fetches
+      # from racing on the local refs (as in rooted).
+      - run: git fetch origin '+refs/notes/*:refs/notes/*'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org/
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter './packages/*' build
+      - if: ${{ !inputs.preview }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm release
+      # Previews are `0.0.0-preview.<run>.<attempt>`, below every release, so no range picks them
+      # up; each preview pins its siblings' previews exactly.
+      - if: ${{ inputs.preview }}
+        env:
+          PREVIEW_ID: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          node scripts/preview-version.mts "$PREVIEW_ID"
+          pnpm --filter './packages/*' publish --tag preview --no-git-checks

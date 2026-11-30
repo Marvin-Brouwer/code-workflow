@@ -1,0 +1,88 @@
+name: pr validate
+
+# As in rooted: every commit of a pull request is a conventional commit, and so is its title. The
+# repository squash-merges, so the title becomes the commit on main that the release reads. The
+# bump level shows what the pull request's commits would release, next to the title. See
+# RELEASING.md.
+on:
+  pull_request:
+    # synchronize too: a required check has to run again on every new head commit.
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-lint:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      # The root's dependencies are enough for commitlint.
+      - run: pnpm install --frozen-lockfile --filter .
+      - env:
+          # Commits up to and including this one were pushed before commit messages were linted,
+          # and pushed commits are never rewritten. Drop it once it is merged.
+          COMMITLINT_SINCE: a33ab951b0e6b33d459fbd30be6706a8996e5091
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # The pull request's own commits: on the head, not on the base, and not exempt. A range from
+        # COMMITLINT_SINCE alone would also take in the base's commits that a merge brought in.
+        run: |
+          exempt=()
+          if git cat-file -e "$COMMITLINT_SINCE^{commit}" 2>/dev/null; then
+            exempt=("^$COMMITLINT_SINCE")
+          fi
+          failed=0
+          for commit in $(git rev-list "$HEAD_SHA" "^$BASE_SHA" "${exempt[@]}"); do
+            git log -1 --format=%B "$commit" | pnpm exec commitlint --verbose || failed=1
+          done
+          exit "$failed"
+
+  title-lint:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter .
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | pnpm exec commitlint --verbose
+
+  bump-level:
+    name: Bump level
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          level="$(node scripts/bump-level.mts "$BASE_SHA" "$HEAD_SHA")"
+          {
+            echo "Bump level of the commits: **$level**"
+            echo
+            echo "Title: \`$TITLE\`"
+          } >> "$GITHUB_STEP_SUMMARY"

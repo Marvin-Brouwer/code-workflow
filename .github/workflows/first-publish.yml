@@ -1,0 +1,72 @@
+name: first publish
+
+# Publishes packages that aren't on npm yet, on the `alpha` dist-tag, with a granular npm token.
+# Trusted publishing can only be set up on a package that exists, so a new package goes out once
+# this way; after that, the release workflow publishes it over OIDC. See RELEASING.md.
+# pnpm skips any package whose version is already on npm, so running it on all of them is safe.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: 'pnpm filter for the packages to publish: one package such as @mesh-flow/core, or ./packages/* for every package not on npm yet'
+        required: true
+        default: './packages/*'
+      npm_token:
+        description: 'Granular npm token, read and write on the @mesh-flow scope. Delete it on npmjs.com after the run.'
+        required: true
+
+permissions:
+  # The release tags and git notes that mark what this published as released.
+  contents: write
+  # Provenance.
+  id-token: write
+
+concurrency:
+  group: first-publish
+  cancel-in-progress: false
+
+jobs:
+  first-publish:
+    runs-on: ubuntu-latest
+    steps:
+      # From main only: the tags that mark what it published would be lost when a branch is
+      # squash-merged. Failing, not skipping, so a run elsewhere can't look like it published.
+      - if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Run first publish on main."
+          exit 1
+      # An input is plain text, and a step's log header prints its `env`. So the token is masked
+      # first, read from the event file rather than through `env`, and only then handed to npm.
+      - run: |
+          npm_token="$(jq --raw-output '.inputs.npm_token' "$GITHUB_EVENT_PATH")"
+          echo "::add-mask::$npm_token"
+          echo "NODE_AUTH_TOKEN=$npm_token" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The tag script reads the notes of earlier releases.
+      - run: git fetch origin '+refs/notes/*:refs/notes/*'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org/
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter './packages/*' build
+      - env:
+          FILTER: ${{ inputs.filter }}
+        run: pnpm --filter "$FILTER" publish --tag alpha --no-git-checks --report-summary
+      # Tags mark the published versions as released for multi-semantic-release. A notes commit
+      # needs an author and a committer.
+      - env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          node scripts/tag-first-publish.mts
+          git push origin --tags
+          git push origin 'refs/notes/semantic-release-*:refs/notes/semantic-release-*'

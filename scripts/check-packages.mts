@@ -10,24 +10,15 @@
  *   ends up with one copy of each.
  * Runs as part of `pnpm lint`: `node scripts/check-packages.mts`.
  */
-import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-
-const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
-const packagesFolder = 'packages'
-const packagesDirectory = path.join(repositoryRoot, packagesFolder)
+import { packageFolders, packagesFolder, readPackageJson, siblingScope, workspaceOnlyConditions } from './package-manifests.mts'
 
 const registry = 'https://registry.npmjs.org/'
 const publicAccess = 'public'
 const repositoryUrl = 'git+https://github.com/mesh-flow-org/mesh-flow.git'
 const readme = 'README.md'
-const siblingScope = '@mesh-flow/'
 const siblingRange = 'workspace:^'
-
-/** Export conditions that only tools in this repository read, so their targets aren't published. */
-const workspaceOnlyConditions = new Set(['source'])
 
 /** Files npm publishes whatever `files` says. */
 const alwaysPublished = new Set(['package.json'])
@@ -156,8 +147,7 @@ function siblingRangeProblems(manifest: Manifest): readonly string[] {
 
 /** What is wrong with the manifest of the package in `folder`, each line prefixed with its name. */
 async function manifestProblems(folder: string): Promise<readonly string[]> {
-	const text = await readFile(path.join(packagesDirectory, folder, 'package.json'), 'utf8')
-	const packageJson: unknown = JSON.parse(text)
+	const packageJson = await readPackageJson(folder)
 	if (PrivateMarker.safeParse(packageJson).success) return []
 	const parsed = Manifest.safeParse(packageJson)
 	if (!parsed.success) return [`${folder}: ${z.prettifyError(parsed.error)}`]
@@ -166,10 +156,6 @@ async function manifestProblems(folder: string): Promise<readonly string[]> {
 	return problems.map((problem) => `${manifest.name}: ${problem}`)
 }
 
-const folders = (await readdir(packagesDirectory, { withFileTypes: true }))
-	.filter((entry) => entry.isDirectory())
-	.map((entry) => entry.name)
-	.toSorted()
-const problems = (await Promise.all(folders.map(manifestProblems))).flat()
+const problems = (await Promise.all((await packageFolders()).map(manifestProblems))).flat()
 for (const problem of problems) console.error(problem)
 process.exitCode = problems.length > 0 ? 1 : 0

@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"prepare": "husky",
 		"poc:loop-typing": "pnpm --filter @pocs/loop-typing check",
 		"poc:e2b-pause": "pnpm --filter @pocs/e2b-pause start",
 		"poc:microsandbox-pause": "pnpm --filter @pocs/microsandbox-pause start",
@@ -15,16 +16,24 @@
 		"format:check": "oxfmt --check",
 		"lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives && node scripts/check-packages.mts",
 		"typecheck": "pnpm -r typecheck",
+		"release": "multi-semantic-release --ignore-private-packages --deps.prefix=^",
 		"start:github-issue": "node scripts/start-example.mts github-issue",
 		"start:big-repo": "node scripts/start-example.mts big-repo"
 	},
 	"devDependencies": {
+		"@commitlint/cli": "^21.3.0",
+		"@commitlint/config-conventional": "^21.3.0",
+		"@commitlint/types": "^21.3.0",
+		"@semantic-release/exec": "^7.1.0",
 		"@types/node": "^26.6.6",
 		"@types/semver": "^7.8.0",
 		"eslint-plugin-unicorn": "80.0.0",
+		"husky": "^9.1.7",
+		"multi-semantic-release": "^3.1.0",
 		"oxfmt": "0.77.0",
 		"oxlint": "1.91.0",
 		"oxlint-tsgolint": "7.0.2006",
+		"semantic-release": "^25.0.9",
 		"semver": "^7.8.6",
 		"typescript": "~6.0.3",
 		"zod": "^4.6.7"
