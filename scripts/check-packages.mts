@@ -157,9 +157,9 @@ function siblingRangeProblems(manifest: Manifest): readonly string[] {
 /** What is wrong with the manifest of the package in `folder`, each line prefixed with its name. */
 async function manifestProblems(folder: string): Promise<readonly string[]> {
 	const text = await readFile(path.join(packagesDirectory, folder, 'package.json'), 'utf8')
-	const json: unknown = JSON.parse(text)
-	if (PrivateMarker.safeParse(json).success) return []
-	const parsed = Manifest.safeParse(json)
+	const packageJson: unknown = JSON.parse(text)
+	if (PrivateMarker.safeParse(packageJson).success) return []
+	const parsed = Manifest.safeParse(packageJson)
 	if (!parsed.success) return [`${folder}: ${z.prettifyError(parsed.error)}`]
 	const manifest = parsed.data
 	const problems = [...publishProblems(manifest, folder), ...fileProblems(manifest), ...siblingRangeProblems(manifest)]

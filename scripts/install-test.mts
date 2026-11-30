@@ -173,8 +173,8 @@ async function readInstalledManifests(appDirectory: string, packages: readonly P
 	)
 }
 
-/** What is wrong with one sibling range of `dependent`: a `workspace:` left in, or a range that misses the packed `version`. */
-function siblingRangeProblem(dependent: string, sibling: string, range: string, version: string | undefined): readonly string[] {
+/** What is wrong with a sibling range of `dependent`: a `workspace:` left in, or a range that misses the packed `version`. */
+function siblingRangeProblems(dependent: string, sibling: string, range: string, version: string | undefined): readonly string[] {
 	if (version !== undefined && semver.satisfies(version, range, { includePrerelease: true })) return []
 	return [`${dependent} depends on ${sibling}@${range}, which doesn't take ${version ?? 'a packed version'}`]
 }
@@ -183,9 +183,10 @@ function siblingRangeProblem(dependent: string, sibling: string, range: string, 
 function rangeProblems(manifests: readonly InstalledManifest[]): readonly string[] {
 	const versionOf = new Map(manifests.map(({ name, version }) => [name, version]))
 	return manifests.flatMap((manifest) =>
-		Object.entries({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies })
+		[manifest.dependencies, manifest.peerDependencies, manifest.optionalDependencies]
+			.flatMap((ranges) => Object.entries(ranges ?? {}))
 			.filter(([sibling]) => sibling.startsWith(siblingScope))
-			.flatMap(([sibling, range]) => siblingRangeProblem(manifest.name, sibling, range, versionOf.get(sibling))),
+			.flatMap(([sibling, range]) => siblingRangeProblems(manifest.name, sibling, range, versionOf.get(sibling))),
 	)
 }
 
