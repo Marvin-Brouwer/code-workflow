@@ -1,101 +1,241 @@
 /**
  * Installs the packages the way an app outside this repository gets them, and builds an app with
  * them: a check of what the workspace hides, such as a file `files` doesn't publish, the engine's
- * published bin, or a dependency that only resolves because the workspace hoists it.
+ * published bin, a dependency that only resolves because the workspace hoists it, or published
+ * types that need a devDependency.
  *
- * It packs every package in `packages/` with pnpm, as the release does, copies `examples/big-repo`
- * to a folder outside the workspace, points every `@mesh-flow/*` at its tarball, installs, and runs
- * `mesh-flow build` there. It also loads `@mesh-flow/ui/server`, which the engine resolves from the
- * app's own folder. Build the packages first: `pnpm --filter './packages/*' build`.
+ * It packs every package in `packages/` with pnpm, as the release does, and copies
+ * `examples/big-repo` to a folder outside the workspace with every package installed from its
+ * tarball. There it checks the packed manifests' ranges, typechecks the app, runs
+ * `mesh-flow build`, imports every entry point of every package and looks for the UI's built app.
+ * Build the packages first: `pnpm --filter './packages/*' build`.
  *
  * `node scripts/install-test.mts`. `--keep` leaves the folder for a look afterwards.
  */
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import semver from 'semver'
+import ts from 'typescript'
 import { z } from 'zod'
 
-const root = fileURLToPath(new URL('..', import.meta.url))
-const exampleDirectory = path.join(root, 'examples', 'big-repo')
-const keep = process.argv.includes('--keep')
+const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
+const packagesDirectory = path.join(repositoryRoot, 'packages')
+const exampleDirectory = path.join(repositoryRoot, 'examples', 'big-repo')
+const keepWorkingDirectory = process.argv.includes('--keep')
 
-/** Dependencies with install scripts that an app has to allow, as the engine's README says. */
-const allowedBuilds = ['koffi', 'esbuild', 'protobufjs', '@google/genai']
+const siblingScope = '@mesh-flow/'
+const uiPackage = '@mesh-flow/ui'
+/** Where the UI package keeps its built app, as its server looks for it. */
+const uiAppIndex = path.join('dist', 'app', 'index.html')
 
+/** Dependencies with install scripts the app has to allow, as the engine's README says. */
+const allowedBuilds = ['koffi']
+
+/** Export conditions that only tools in this repository read; their targets aren't published. */
+const workspaceOnlyConditions = ['source']
+
+/** How many times cleanup tries a folder Windows still holds, such as one a process just left. */
+const removeRetries = 5
+
+/** The name and version of a package. */
+const PackageIdentity = z.object({ name: z.string(), version: z.string() })
+
+const Ranges = z.record(z.string(), z.string())
+
+/** The dependency fields of the example's package.json; every other field is carried over unchanged. */
 const AppManifest = z.looseObject({
-	dependencies: z.record(z.string(), z.string()).optional(),
-	devDependencies: z.record(z.string(), z.string()).optional(),
+	dependencies: Ranges.optional(),
+	devDependencies: Ranges.optional(),
 })
+
+/** What this test reads of an installed package's package.json. */
+const InstalledManifest = z.object({
+	name: z.string(),
+	version: z.string(),
+	exports: z.record(z.string(), z.unknown()).optional(),
+	dependencies: Ranges.optional(),
+	peerDependencies: Ranges.optional(),
+	optionalDependencies: Ranges.optional(),
+})
+type InstalledManifest = z.infer<typeof InstalledManifest>
+
+/** A package packed into a tarball. */
+type PackedPackage = { readonly name: string; readonly version: string; readonly tarball: string }
+
+/** `value` as a JSON file, the way the repository writes them. YAML reads it too. */
+async function writeJson(file: string, value: unknown): Promise<void> {
+	await writeFile(file, `${JSON.stringify(value, null, '\t')}\n`)
+}
+
+/** `commandArguments` as one command line for cmd, each argument quoted, since paths may hold spaces. */
+function windowsCommandLine(command: string, commandArguments: readonly string[]): string {
+	return [command, ...commandArguments.map((argument) => `"${argument}"`)].join(' ')
+}
 
 /** Runs `command` in `workingDirectory` to its end, with its output on this terminal. Rejects when it fails. */
 function run(command: string, commandArguments: readonly string[], workingDirectory: string): Promise<void> {
+	// pnpm is a `.cmd` on Windows, which only a shell starts.
+	const child =
+		command === 'pnpm' && process.platform === 'win32'
+			? spawn(windowsCommandLine(command, commandArguments), { cwd: workingDirectory, stdio: 'inherit', shell: true })
+			: spawn(command, commandArguments, { cwd: workingDirectory, stdio: 'inherit' })
 	return new Promise((resolve, reject) => {
-		// pnpm is a `.cmd` on Windows, which only a shell starts. Its arguments here need no quoting.
-		const shell = command === 'pnpm' && process.platform === 'win32'
-		const child = spawn(command, commandArguments, { cwd: workingDirectory, stdio: 'inherit', shell })
 		child.on('error', reject)
 		child.on('exit', (code) => {
 			if (code === 0) resolve()
-			else reject(new Error(`${command} ${commandArguments.join(' ')} failed with ${String(code)}.`))
+			else reject(new Error(`${command} ${commandArguments.join(' ')} exited with code ${String(code)}.`))
 		})
 	})
 }
 
-/** Every package in `packages/` as a tarball in `destination`, by package name. */
-async function packPackages(destination: string): Promise<ReadonlyMap<string, string>> {
-	await run('pnpm', ['--filter', './packages/*', 'exec', 'pnpm', 'pack', '--pack-destination', destination], root)
-	const tarballs = new Map<string, string>()
-	for (const folder of await readdir(path.join(root, 'packages'))) {
-		const { name, version } = z
-			.object({ name: z.string(), version: z.string() })
-			.parse(JSON.parse(await readFile(path.join(root, 'packages', folder, 'package.json'), 'utf8')))
-		const fileName = `${name.replace('@', '').replace('/', '-')}-${version}.tgz`
-		tarballs.set(name, `file:${path.join(destination, fileName)}`)
-	}
-	return tarballs
+/** The file name `pnpm pack` gives a package: `@scope/name` 1.0.0 becomes `scope-name-1.0.0.tgz`. */
+function tarballFileName(name: string, version: string): string {
+	return `${name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`
 }
 
-/** Points every `@mesh-flow/*` in `ranges` at its tarball. */
-function toTarballs(ranges: Readonly<Record<string, string>> | undefined, tarballs: ReadonlyMap<string, string>): Record<string, string> {
-	return Object.fromEntries(Object.entries(ranges ?? {}).map(([name, range]) => [name, tarballs.get(name) ?? range]))
+/** Packs every package in `packages/` into `destination`. */
+async function packPackages(destination: string): Promise<readonly PackedPackage[]> {
+	await run('pnpm', ['--filter', './packages/*', 'exec', 'pnpm', 'pack', '--pack-destination', destination], repositoryRoot)
+	const folders = (await readdir(packagesDirectory, { withFileTypes: true })).filter((entry) => entry.isDirectory())
+	return Promise.all(
+		folders.map(async ({ name: folder }) => {
+			const { name, version } = PackageIdentity.parse(
+				JSON.parse(await readFile(path.join(packagesDirectory, folder, 'package.json'), 'utf8')),
+			)
+			return { name, version, tarball: path.join(destination, tarballFileName(name, version)) }
+		}),
+	)
+}
+
+/** Copies the example to `appDirectory`, with every package as a dependency from its tarball. */
+async function copyExample(appDirectory: string, packages: readonly PackedPackage[]): Promise<void> {
+	await cp(exampleDirectory, appDirectory, { recursive: true, filter: (source) => path.basename(source) !== 'node_modules' })
+	const tarballOf = new Map(packages.map(({ name, tarball }) => [name, `file:${tarball}`]))
+	const manifestFile = path.join(appDirectory, 'package.json')
+	const manifest = AppManifest.parse(JSON.parse(await readFile(manifestFile, 'utf8')))
+	const devDependencies = Object.fromEntries(
+		Object.entries(manifest.devDependencies ?? {}).map(([name, range]) => [name, tarballOf.get(name) ?? range]),
+	)
+	// Every package, not only the example's, so every entry point gets imported below.
+	const dependencies = Object.fromEntries(
+		packages.filter(({ name }) => !(name in devDependencies)).map(({ name }) => [name, tarballOf.get(name)]),
+	)
+	await writeJson(manifestFile, { ...manifest, dependencies: { ...manifest.dependencies, ...dependencies }, devDependencies })
+	// The packages depend on each other by version, which isn't on npm: overrides send those to the tarballs too.
+	await writeJson(path.join(appDirectory, 'pnpm-workspace.yaml'), {
+		overrides: Object.fromEntries(tarballOf),
+		allowBuilds: Object.fromEntries(allowedBuilds.map((name) => [name, true])),
+	})
+}
+
+const CompilerOptions = z.record(z.string(), z.unknown())
+
+/** The app's `lib`: with library checks on, `@google/genai`'s types (through pi-ai) need DOM's `RequestInfo` and `HeadersInit`. */
+const libraries = ['ES2024', 'DOM']
+
+/** A tsconfig file as data, comments allowed, without following its `extends`. */
+function readTsconfig(file: string): Record<string, unknown> {
+	const read = ts.readConfigFile(file, (fileName) => ts.sys.readFile(fileName))
+	if (read.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'))
+	return z.record(z.string(), z.unknown()).parse(read.config)
+}
+
+/**
+ * Gives the app a tsconfig of its own: the example's, on top of the repository's base it extends,
+ * without the `source` condition (an app outside resolves to what is published) and with library
+ * checks on, so the published `.d.mts` files get typechecked.
+ */
+async function writeStandaloneTsconfig(appDirectory: string): Promise<void> {
+	const base = readTsconfig(path.join(repositoryRoot, 'tsconfig.base.json'))
+	const { extends: _repositoryBase, compilerOptions, ...example } = readTsconfig(path.join(exampleDirectory, 'tsconfig.json'))
+	const { customConditions: _workspaceOnly, ...exampleOptions } = CompilerOptions.parse(compilerOptions ?? {})
+	await writeJson(path.join(appDirectory, 'tsconfig.json'), {
+		...example,
+		compilerOptions: { ...CompilerOptions.parse(base['compilerOptions'] ?? {}), ...exampleOptions, lib: libraries, skipLibCheck: false },
+	})
+}
+
+/** The installed manifests of every package, read from the app's `node_modules`. */
+async function readInstalledManifests(appDirectory: string, packages: readonly PackedPackage[]): Promise<readonly InstalledManifest[]> {
+	return Promise.all(
+		packages.map(async ({ name }) =>
+			InstalledManifest.parse(JSON.parse(await readFile(path.join(appDirectory, 'node_modules', name, 'package.json'), 'utf8'))),
+		),
+	)
+}
+
+/** Sibling ranges the packed manifests got wrong: a `workspace:` left in, or a range that misses the sibling's version. */
+function rangeProblems(manifests: readonly InstalledManifest[]): readonly string[] {
+	const versionOf = new Map(manifests.map(({ name, version }) => [name, version]))
+	return manifests.flatMap((manifest) =>
+		[manifest.dependencies, manifest.peerDependencies, manifest.optionalDependencies].flatMap((ranges) =>
+			Object.entries(ranges ?? {})
+				.filter(([name]) => name.startsWith(siblingScope))
+				.filter(([name, range]) => {
+					const version = versionOf.get(name)
+					return version === undefined || !semver.satisfies(version, range, { includePrerelease: true })
+				})
+				.map(
+					([name, range]) =>
+						`${manifest.name} depends on ${name}@${range}, which doesn't take ${versionOf.get(name) ?? 'a packed version'}`,
+				),
+		),
+	)
+}
+
+/** Whether an exports subpath leads anywhere but a workspace-only condition, so it gets published. */
+function isPublishedSubpath(target: unknown): boolean {
+	if (typeof target === 'string') return true
+	if (target === null || typeof target !== 'object') return false
+	return Object.entries(target).some(([condition, value]) => !workspaceOnlyConditions.includes(condition) && isPublishedSubpath(value))
+}
+
+/** The import specifier of every module entry point of every package: `@mesh-flow/github/host` and so on. */
+function entryPoints(manifests: readonly InstalledManifest[]): readonly string[] {
+	return manifests.flatMap(({ name, exports }) =>
+		Object.entries(exports ?? {})
+			.filter(([subpath, target]) => !subpath.endsWith('.json') && isPublishedSubpath(target))
+			.map(([subpath]) => `${name}${subpath.slice(1)}`),
+	)
+}
+
+/** Fails when the installed UI package has no built app, which `mesh-flow ui` serves. */
+function checkUiApp(appDirectory: string): void {
+	const index = path.join(appDirectory, 'node_modules', uiPackage, uiAppIndex)
+	if (!existsSync(index)) throw new Error(`${uiPackage} was published without its built app: there is no ${index}.`)
+}
+
+/** Removes the working folder; a failure to remove it is logged, so it can't hide the test's own result. */
+async function removeWorkingDirectory(workingDirectory: string): Promise<void> {
+	try {
+		await rm(workingDirectory, { recursive: true, force: true, maxRetries: removeRetries })
+	} catch (error) {
+		console.error(`Couldn't remove ${workingDirectory}:`, error)
+	}
 }
 
 const workingDirectory = await mkdtemp(path.join(tmpdir(), 'mesh-flow-install-test-'))
 try {
-	const tarballs = await packPackages(path.join(workingDirectory, 'tarballs'))
 	const appDirectory = path.join(workingDirectory, 'app')
-	await cp(exampleDirectory, appDirectory, { recursive: true, filter: (source) => path.basename(source) !== 'node_modules' })
-
-	const manifestFile = path.join(appDirectory, 'package.json')
-	const manifest = AppManifest.parse(JSON.parse(await readFile(manifestFile, 'utf8')))
-	const installed = {
-		...manifest,
-		dependencies: { ...toTarballs(manifest.dependencies, tarballs), '@mesh-flow/ui': tarballs.get('@mesh-flow/ui') },
-		devDependencies: toTarballs(manifest.devDependencies, tarballs),
-	}
-	await writeFile(manifestFile, `${JSON.stringify(installed, null, '\t')}\n`)
-	// The packages depend on each other by version, which isn't on npm yet: overrides send those to the tarballs too.
-	const workspaceFile = [
-		'overrides:',
-		...[...tarballs].map(([name, tarball]) => `  '${name}': '${tarball}'`),
-		'allowBuilds:',
-		...allowedBuilds.map((name) => `  '${name}': true`),
-		'',
-	].join('\n')
-	await writeFile(path.join(appDirectory, 'pnpm-workspace.yaml'), workspaceFile)
-	// The example's tsconfig extends the repository's; outside it, the app stands on its own.
-	await writeFile(
-		path.join(appDirectory, 'tsconfig.json'),
-		`${JSON.stringify({ compilerOptions: { module: 'NodeNext', target: 'ES2024', strict: true, noEmit: true }, include: ['*.mts', 'artifactories', 'utils', 'workflows'] }, null, '\t')}\n`,
-	)
-
+	const packages = await packPackages(path.join(workingDirectory, 'tarballs'))
+	await copyExample(appDirectory, packages)
+	await writeStandaloneTsconfig(appDirectory)
 	await run('pnpm', ['install'], appDirectory)
+
+	const manifests = await readInstalledManifests(appDirectory, packages)
+	const problems = rangeProblems(manifests)
+	if (problems.length > 0) throw new Error(`The packed manifests have wrong sibling ranges:\n${problems.join('\n')}`)
+	await run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.json'], appDirectory)
 	await run('pnpm', ['exec', 'mesh-flow', 'build'], appDirectory)
-	await run(process.execPath, ['--input-type=module', '--eval', "await import('@mesh-flow/ui/server')"], appDirectory)
-	console.log('The packages install and build an app outside the workspace.')
+	const importEach = 'for (const specifier of JSON.parse(process.argv[1])) await import(specifier)'
+	await run(process.execPath, ['--input-type=module', '--eval', importEach, JSON.stringify(entryPoints(manifests))], appDirectory)
+	checkUiApp(appDirectory)
+	console.log('The packages install, typecheck, build an app and load outside the workspace.')
 } finally {
-	if (keep) console.log(`Left in ${workingDirectory}`)
-	else await rm(workingDirectory, { recursive: true, force: true })
+	if (keepWorkingDirectory) console.log(`Left in ${workingDirectory}`)
+	else await removeWorkingDirectory(workingDirectory)
 }

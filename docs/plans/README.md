@@ -21,9 +21,6 @@ Decided designs:
 - [aws-codeartifact.md](aws-codeartifact.md): AWS sign-in on the host with the user in the loop,
   `checkSession`, and CodeArtifact restores in the sandbox through a read-only package proxy.
 - [ui.md](ui.md): the UI, settings wizard and credential store, with a simple run view.
-
-Proposed:
-
 - [npm-releases.md](npm-releases.md): publishing `@mesh-flow/*` to npm with independent versions,
   semantic-release and trusted publishing.
 
