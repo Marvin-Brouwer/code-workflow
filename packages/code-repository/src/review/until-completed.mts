@@ -1,8 +1,7 @@
-import { poll, wait } from '@mesh-flow/core'
 import type { Duration } from '@mesh-flow/duration'
 import { lookBudget } from './look-budget.mts'
 import { defaultAppearWithin, defaultLookEvery, defaultToleratedOutage } from './look-interval.mts'
-import { patientLook } from './patient-look.mts'
+import { polledLook } from './polled-look.mts'
 import type { CommitChecks } from './watch-review.mts'
 
 /** What `untilCompleted` takes: how often to look, and for how long. */
@@ -30,10 +29,10 @@ export async function untilCompleted<Failure>(
 ): Promise<readonly Failure[]> {
 	const every = options.every ?? defaultLookEvery
 	const checksMayAppear = lookBudget(options.appearWithin ?? defaultAppearWithin, every)
-	const look = patientLook({ every, toleratedOutage: options.toleratedOutage ?? defaultToleratedOutage })
+	const { look, pause } = polledLook(description, { every, toleratedOutage: options.toleratedOutage ?? defaultToleratedOutage })
 	for (;;) {
-		const checks = await poll(description, () => look(lookAt))
+		const checks = await look(lookAt)
 		if (checks.status === 'completed' || (checks.status === 'none' && !checksMayAppear())) return checks.failures
-		await poll(description, () => wait(every))
+		await pause()
 	}
 }

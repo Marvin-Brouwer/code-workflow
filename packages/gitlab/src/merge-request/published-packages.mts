@@ -3,10 +3,10 @@ import {
 	defaultLookEvery,
 	defaultToleratedOutage,
 	lookBudget,
-	patientLook,
+	polledLook,
 	type LookBudget,
 } from '@mesh-flow/code-repository'
-import { poll, wait, type ToolContext } from '@mesh-flow/core'
+import type { ToolContext } from '@mesh-flow/core'
 import { duration, type Duration } from '@mesh-flow/duration'
 import { stubs } from '../stubs.mts'
 import type { MergeRequestReference } from '../tools/merge-request-tools.mts'
@@ -32,10 +32,8 @@ export interface PublishedPackagesOptions {
 
 /** How `processedPackages` waits for GitLab to process a pipeline's packages. */
 interface ProcessedPackagesOptions {
-	/** What is waited for: the waiting bar's title. */
-	readonly description: string
-	/** How long to wait between looks. */
-	readonly every: Duration
+	/** Waits before the next look, in the waiting bar of the watch. */
+	readonly pause: () => Promise<void>
 	/** Whether the packages may still be processing for another look. */
 	readonly mayProcess: LookBudget
 	/** The pipeline, for the error when processing takes too long. */
@@ -49,13 +47,13 @@ interface ProcessedPackagesOptions {
  */
 async function processedPackages(
 	list: () => Promise<{ readonly packages: readonly PublishedPackage[]; readonly processing: number }>,
-	{ description, every, mayProcess, url }: ProcessedPackagesOptions,
+	{ pause, mayProcess, url }: ProcessedPackagesOptions,
 ): Promise<readonly PublishedPackage[]> {
 	for (;;) {
 		const { packages, processing } = await list()
 		if (processing === 0) return packages
 		if (!mayProcess()) throw new Error(`GitLab is still processing ${String(processing)} package(s) of ${url}.`)
-		await poll(description, () => wait(every))
+		await pause()
 	}
 }
 
@@ -102,8 +100,7 @@ export async function publishedPackages(
 	const pipelineMayAppear = lookBudget(options.appearWithin ?? defaultAppearWithin, every)
 	const mayProcess = lookBudget(options.processWithin ?? defaultProcessWithin, every)
 	const description = `packages published by the merge of ${on.repository}!${String(on.number)}`
-	const retryingLook = patientLook({ every, toleratedOutage: options.toleratedOutage ?? defaultToleratedOutage })
-	const look = <Result,>(attempt: () => Promise<Result>) => poll(description, () => retryingLook(attempt))
+	const { look, pause } = polledLook(description, { every, toleratedOutage: options.toleratedOutage ?? defaultToleratedOutage })
 	const merged = await look(() => stubs.getMergeRequest({ repository: on.repository, number: on.number }, context))
 	if (!merged.merged || merged.mergedSha === undefined) throw new Error(`${merged.url} isn't merged, so it published nothing.`)
 	const { mergedSha } = merged
@@ -118,14 +115,13 @@ export async function publishedPackages(
 				)
 			const { id, url } = pipeline.pipeline
 			return processedPackages(() => look(() => stubs.pipelinePackages({ repository: on.repository, pipeline: id, type }, context)), {
-				description,
-				every,
+				pause,
 				mayProcess,
 				url,
 			})
 		}
 		if (pipeline.status === 'none' && !pipelineMayAppear())
 			throw new Error(`No pipeline ran on the merge of ${merged.url} (${mergedSha}), so it published nothing.`)
-		await poll(description, () => wait(every))
+		await pause()
 	}
 }

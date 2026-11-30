@@ -42,11 +42,17 @@ export const RunRecord = z.looseObject({
 	usage: z.record(z.string(), ModelUsage).optional(),
 	/** What the run used so far, while it isn't over. */
 	liveUsage: z.record(z.string(), ModelUsage).optional(),
+	/** When the run was archived: lists leave it out. */
 	archivedAt: z.string().optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
 export type RunRecord = z.infer<typeof RunRecord>
+
+/** The engine route of run `id`, below which its input, events, answers and actions are. */
+export function runPath(id: string): string {
+	return `/engine/runs/${encodeURIComponent(id)}`
+}
 
 /** What the engine answers for a run's input: left out for a workflow without one. */
 export const RunInputAnswer = z.object({ input: z.unknown().optional() })

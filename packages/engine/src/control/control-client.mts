@@ -85,9 +85,12 @@ function runPath(run: string): string {
 /** What `GET /runs/:run/input` answers: the run's input, left out for a workflow without one. */
 const RunInputAnswer = z.object({ input: z.unknown().optional() })
 
+/** What can be done to a run, as the control API's routes of those names. */
+export type RunAction = 'stop' | 'resume' | 'restart' | 'archive' | 'unarchive'
+
 /** A client for the engine that serves on `socketPath`. */
 export function controlClient(socketPath: string): ControlClient {
-	const act = (action: 'stop' | 'resume' | 'restart' | 'archive' | 'unarchive') => (run: string, abortSignal: AbortSignal) =>
+	const act = (action: RunAction) => (run: string, abortSignal: AbortSignal) =>
 		call(socketPath, RunRecord, 'POST', `${runPath(run)}/${action}`, {}, abortSignal)
 	return Object.freeze({
 		list: (abortSignal) => call(socketPath, z.array(RunRecord), 'GET', '/runs', undefined, abortSignal),

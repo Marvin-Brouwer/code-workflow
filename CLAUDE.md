@@ -35,8 +35,9 @@ TypeScript in git, not something clicked together in a UI.
   repo; packages take them as parameters and own only task instructions.
 - **No credentials in the sandbox.** Not in env vars, files or snapshots. Everything that needs
   a credential goes through the host gateway (proxy, short-lived handout, or credential helper).
-- **No `.env` files for user settings.** Providers and credentials are managed in the UI;
-  static config in git holds only non-secret team settings.
+- **No `.env` files for user settings.** Credentials, provider keys among them, are managed in the
+  UI; static config in git holds only non-secret team settings, such as the model providers, their
+  order and base URLs.
 - **Abort signals are mandatory.** Every async seam, connector, tool and primitive takes a
   required `AbortSignal`, and aborting it settles the work promptly. A deliverable isn't done
   without a test showing shutdown completes when the work never settles.

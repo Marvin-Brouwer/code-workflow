@@ -12,9 +12,9 @@ import { rowKey, shownCredentials, type ShownCredential } from './shown-credenti
 
 /**
  * The credentials by name, never their values, and the keys of the app's providers: set, replace
- * or clear one in its row, or set another one, such as a generated webhook secret. A refresh keeps
+ * or remove one in its row, or set another one, such as a generated webhook secret. A refresh keeps
  * the rows that didn't change in place, with what's typed in them. A stored provider key whose
- * provider the config doesn't declare can only be cleared. A link to `#<name>` puts the cursor in
+ * provider the config doesn't declare can only be removed. A link to `#<name>` puts the cursor in
  * that credential's row.
  */
 export const CredentialsPage = component({

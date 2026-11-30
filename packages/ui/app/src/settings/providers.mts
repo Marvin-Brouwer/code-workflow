@@ -24,7 +24,7 @@ export const ProvidersPage = component({
 		const keyLink = (provider: ListedProvider) =>
 			create(Link, {
 				href: `${href.for(CredentialsRoute).href}#${providerCredential(provider.name)}`,
-				children: choice(provider.hasKey, 'Change key', 'Set key'),
+				children: choice(provider.hasKey, 'Replace key', 'Set key'),
 			})
 
 		const models = (provider: ListedProvider) => {

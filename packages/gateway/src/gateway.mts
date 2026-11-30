@@ -256,7 +256,7 @@ function hasKeyIn(keys: ReadonlyMap<string, ProviderKey>): (provider: string) =>
 	return (provider) => keys.get(provider)?.status === 'set'
 }
 
-/** A model choice as the sandbox gets it: for a compatible server, which pi-ai doesn't know, with the model described. */
+/** A resolved model as the sandbox gets it: for a compatible server, which pi-ai doesn't know, with the model described. */
 function resolvedModel({ provider, model }: OfferedModel): ResolvedModel {
 	const resolved: ResolvedModel = { provider: provider.name, kind: provider.kind, model: model.id }
 	if (provider.kind !== openAiCompatibleKind || provider.baseUrl === undefined) return resolved

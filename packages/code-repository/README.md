@@ -31,7 +31,7 @@ const repository: Checkout = await checkoutRepository(
 )
 ```
 
-`describeChange`, `triageItems` and `watchReview` hold the loops and the watch of a connector's `describe`, `triage` and `review`. The connector says how its code host is read and written; a `ReviewWatch` also carries a `description`, such as `review of owner/name#12`, which titles the run view's waiting bar while the watch looks and waits. `patientLook` retries a look through an outage of the code host:
+`describeChange`, `triageItems` and `watchReview` hold the loops and the watch of a connector's `describe`, `triage` and `review`. The connector says how its code host is read and written; a `ReviewWatch` also carries a `description`, such as `review of owner/name#12`, which titles the run view's waiting bar while the watch looks and waits. `patientLook` retries a look through an outage of the code host, and `polledLook(description, { every, toleratedOutage })` puts the looks and the waits between them in `poll`s for the watch's bar, with `retry` for writes that stay outside it:
 
 ```ts
 import {
