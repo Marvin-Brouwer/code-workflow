@@ -1,6 +1,6 @@
 name: first publish
 
-# Publishes packages that aren't on npm yet, with a granular npm token.
+# Publishes packages that aren't on npm yet, on the `alpha` dist-tag, with a granular npm token.
 # Trusted publishing can only be set up on a package that exists, so a new package goes out once
 # this way; after that, the release workflow publishes it over OIDC. See RELEASING.md.
 # pnpm skips any package whose version is already on npm, so running it on all of them is safe.
@@ -51,7 +51,7 @@ jobs:
           FILTER: ${{ inputs.filter }}
           # A repository secret only while packages are first published: delete it afterwards.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}
-        run: pnpm --filter "$FILTER" publish --tag latest --no-git-checks --report-summary
+        run: pnpm --filter "$FILTER" publish --tag alpha --no-git-checks --report-summary
       # Tags mark the published versions as released for multi-semantic-release. A notes commit
       # needs an author and a committer.
       - env:

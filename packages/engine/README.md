@@ -8,12 +8,12 @@ It comes with the `mesh-flow` command. The CLI is how you use it day to day. The
 
 ### Install it in your app
 
-An app is its own package: it depends on the packages its workflows import, and on the engine for the `mesh-flow` command. Until the first stable release, versions are `1.0.0-alpha.N`:
+An app is its own package: it depends on the packages its workflows import, and on the engine for the `mesh-flow` command. The packages are on the `alpha` dist-tag until the first stable release:
 
 ```bash
-pnpm add @mesh-flow/core @mesh-flow/github
-pnpm add --save-dev @mesh-flow/engine
-pnpm add @mesh-flow/ui   # for `mesh-flow ui`
+pnpm add @mesh-flow/core@alpha @mesh-flow/github@alpha
+pnpm add --save-dev @mesh-flow/engine@alpha
+pnpm add @mesh-flow/ui@alpha   # for `mesh-flow ui`
 ```
 
 Update all `@mesh-flow/*` packages together while on alpha (`pnpm update '@mesh-flow/*'`): alphas may break each other.

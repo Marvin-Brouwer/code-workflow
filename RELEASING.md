@@ -6,13 +6,12 @@ Examples, POCs and the root stay private. The plan behind this is
 
 | Branch | Workflow | Publishes to |
 |---|---|---|
-| `main` | release | `latest` dist-tag, as `1.0.0-alpha.N` |
+| `main` | release | `alpha` dist-tag, as `1.0.0-alpha.N` |
 | any, run by hand with `preview` | release | `preview` dist-tag, as `0.0.0-preview.<run>.<attempt>` |
-| `main`, run by hand | first publish | `latest` dist-tag, packages that aren't on npm yet |
+| `main`, run by hand | first publish | `alpha` dist-tag, packages that aren't on npm yet |
 
-The alphas go on `latest`, unlike rooted's prereleases: they are the only line, and pnpm and npm
-pick the `latest` version whenever it fits a range. If `latest` stayed at the first publish, every
-`^1.0.0-alpha.0` range would resolve to it. So an app installs without a tag: `pnpm add @mesh-flow/core`.
+An app installs on the tag: `pnpm add @mesh-flow/core@alpha`. npm sets `latest` too on a package's
+first publish, so `latest` stays at `1.0.0-alpha.0` until the first stable release moves it.
 
 Don't run a preview of a branch that adds a package until that package's first publish is done: a
 preview publishes every package, and one without a trusted publisher fails.
@@ -108,7 +107,7 @@ package is published once with a token, then switched to OIDC. You need to be an
 5. Actions > first publish > Run workflow, on `main`, with the package's name as the filter (or
    `./packages/*` for all; pnpm skips what is already on npm). Besides publishing, it tags the
    published versions as released, so the next release builds on them.
-6. Check it landed: `npm view @mesh-flow/<name> dist-tags` shows `latest: 1.0.0-alpha.0`.
+6. Check it landed: `npm view @mesh-flow/<name> dist-tags` shows `alpha: 1.0.0-alpha.0`.
 7. On `https://www.npmjs.com/package/@mesh-flow/<name>/access`, add a trusted publisher: GitHub
    Actions, owner `mesh-flow-org`, repository `mesh-flow`, workflow `release.yml`, no environment.
 8. Delete the secret and the token.
