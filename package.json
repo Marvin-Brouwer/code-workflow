@@ -10,6 +10,7 @@
 		"poc:sandbox-pause": "pnpm --filter @pocs/sandbox-pause start",
 		"build": "pnpm -r build",
 		"test": "pnpm -r test",
+		"test:install": "node scripts/install-test.mts",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",
 		"lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives && node scripts/check-packages.mts",

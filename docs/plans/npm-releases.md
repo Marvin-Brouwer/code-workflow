@@ -55,14 +55,15 @@ Done: the repository is `mesh-flow-org/mesh-flow`. One commit updates `repositor
   `dist/cli.mjs` (Node won't strip types under `node_modules`). Today that relies on pnpm's
   `publishConfig.bin`.
 
-`@semantic-release/npm` runs `npm publish`. `workspace:` ranges are fine: multi-semantic-release
-rewrites them to real versions before publishing, as in rooted. But npm ignores `publishConfig.bin`
-and `publishConfig.exports`, which rooted doesn't use. So the engine's bin and the `source`
-condition can't rely on `publishConfig`. The first PR settles it, in this order of preference: the
-bin points at `dist/cli.mjs` directly if pnpm's workspace linking copes with a bin built after
-install, otherwise a `prepack` script in the engine rewrites the manifest. `source` can stay
-published like in rooted (only resolvers that opt in read it), unless the install test shows a
-problem.
+`@semantic-release/npm` runs `npm publish`, which ignores `publishConfig.bin`, so the engine's
+published bin would point at the `.mts` stub. (`workspace:` ranges are fine: multi-semantic-release
+rewrites them, as in rooted.) Pointing the bin straight at `dist/cli.mjs` doesn't work: pnpm skips
+linking a bin whose file doesn't exist yet at install, so a fresh clone has no `mesh-flow`. So the
+release publishes with `pnpm publish` (`@semantic-release/npm` with `npmPublish: false` for the
+version, `@semantic-release/exec` for the publish). pnpm packs with `publishConfig` applied, then
+hands the tarball to `npm publish`, so OIDC and provenance come from npm 11 as before.
+
+The `source` condition stays published, as in rooted: only resolvers that opt in read it.
 
 ### 3. A package check in lint
 
