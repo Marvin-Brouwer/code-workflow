@@ -35,12 +35,18 @@ jobs:
           COMMITLINT_SINCE: a33ab951b0e6b33d459fbd30be6706a8996e5091
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # The pull request's own commits: on the head, not on the base, and not exempt. A range from
+        # COMMITLINT_SINCE alone would also take in the base's commits that a merge brought in.
         run: |
-          from="$BASE_SHA"
-          if git merge-base --is-ancestor "$COMMITLINT_SINCE" "$HEAD_SHA" 2>/dev/null; then
-            from="$COMMITLINT_SINCE"
+          exempt=()
+          if git cat-file -e "$COMMITLINT_SINCE^{commit}" 2>/dev/null; then
+            exempt=("^$COMMITLINT_SINCE")
           fi
-          pnpm exec commitlint --from "$from" --to "$HEAD_SHA" --verbose
+          failed=0
+          for commit in $(git rev-list "$HEAD_SHA" "^$BASE_SHA" "${exempt[@]}"); do
+            git log -1 --format=%B "$commit" | pnpm exec commitlint --verbose || failed=1
+          done
+          exit "$failed"
 
   title-lint:
     name: PR title
