@@ -93,6 +93,8 @@ interface StandInRun {
 	updatedAt: string
 	archivedAt?: string | undefined
 	input?: unknown
+	/** The app version it started on. */
+	version: string
 	usage?: { kind: keyof typeof usageFields; requests: number } | undefined
 }
 
@@ -110,10 +112,24 @@ export function standInRunId(position: number): string {
 /** The runs the engine's `archive` takes: those that are over. */
 const finishedStatuses = new Set(['succeeded', 'failed', 'stopped', 'skipped'])
 
+/** A run the stand-in engine has already. */
+interface StandInRunSeed {
+	/** Its status, such as `stopped`. */
+	readonly status: string
+	/** The app version it started on, the deployed one unless given. */
+	readonly version?: string
+}
+
+/** What a test can do to the stand-in engine while the UI runs against it. */
+export interface StandInEngine {
+	/** Changes run `id`'s status, as the engine would, and tells the UI. */
+	readonly setStatus: (id: string, status: string) => void
+}
+
 /** What the stand-in engine starts with besides its app. */
 export interface StandInOptions {
-	/** Runs it has already, by status, such as a stopped one to archive. */
-	readonly runs?: readonly string[]
+	/** Runs it has already, such as a stopped one to archive. */
+	readonly runs?: readonly StandInRunSeed[]
 }
 
 /**
@@ -121,11 +137,11 @@ export interface StandInOptions {
  * the UI calls, with one app whose run asks one question, and streams its changes. It reads the
  * home's credentials, as the engine does, so the wizard asks for the token until it's set.
  */
-export async function standInEngine(home: string, options: StandInOptions = {}) {
+export async function standInEngine(home: string, options: StandInOptions = {}): Promise<StandInEngine> {
 	const runs = new Map<string, StandInRun>(
-		(options.runs ?? []).map((status, index) => {
+		(options.runs ?? []).map(({ status, version = app.version }, index) => {
 			const id = standInRunId(index + 1)
-			return [id, { id, status, pending: [], events: [], updatedAt: builtAt }]
+			return [id, { id, status, pending: [], events: [], updatedAt: builtAt, version }]
 		}),
 	)
 	const listeners = new Set<(id: string) => void>()
@@ -139,7 +155,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			workflow: 'fix-issue',
 			trigger: { kind: 'user', id: 'fix-issue' },
 			app: {
-				version: 'v1',
+				version: run.version,
 				entry: 'main.mjs',
 				sandbox: { image: 'node:26', cpus: 1, memoryMb: 512 },
 				tools: [],
@@ -194,6 +210,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			events: [],
 			updatedAt: builtAt,
 			input,
+			version: app.version,
 		}
 		runs.set(run.id, run)
 		const root = event(run, 'workflow', undefined, { workflow: 'fix-issue' })
@@ -297,5 +314,11 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 				server.closeAllConnections()
 			}),
 	)
-	return { runs }
+	return {
+		setStatus: (id, status) => {
+			const run = found(id)
+			run.status = status
+			changed(run)
+		},
+	}
 }

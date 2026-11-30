@@ -6,7 +6,7 @@ import { announce, withOwnStream } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
 import { RunEvent, RunRecord } from '../_shared/runs.mts'
 import { followBottom } from './follow-bottom.mts'
-import { actOn, isFinished, runActions, type RunAction } from './run-actions.mts'
+import { confirmedAction, isFinished, runActions, type RunAction } from './run-actions.mts'
 import { RunFacts } from './run-facts.mts'
 import { runFeed } from './run-feed.mts'
 import { RunInput } from './run-input.mts'
@@ -59,7 +59,24 @@ export const RunPage = component<RunPageOptions>({
 		const usage = element('section', {
 			classes: styles.section,
 		})
-		append(heading, facts, buttons, status, input, steps, waiting, usage)
+		// Questions go here, which no redraw empties.
+		const dialogs = element('div')
+		const tailButton = element('button', {
+			type: 'button',
+			classes: styles.tail,
+			textContent: 'Tail',
+			title: 'Scroll to the newest step and keep following it',
+			hidden: true,
+			on: {
+				click() {
+					bottom.tail()
+				},
+			},
+		})
+		const bottom = followBottom(signal, (isFollowing) => {
+			tailButton.hidden = isFollowing
+		})
+		append(heading, facts, buttons, status, input, steps, waiting, usage, tailButton, dialogs)
 
 		const opened = new Map<string, boolean>()
 		const open: OpenState = {
@@ -73,13 +90,16 @@ export const RunPage = component<RunPageOptions>({
 
 		// One action at a time, so a double click doesn't send a second one that's refused.
 		let acting = false
-		const act = async (action: RunAction) => {
+		const act = async (record: RunRecord, action: RunAction, label: string) => {
 			if (acting) return
 			acting = true
-			const answer = await actOn(id, action, signal)
-			acting = false
-			if (signal.aborted) return
-			status.textContent = answer.ok ? '' : answer.error
+			try {
+				const answer = await confirmedAction(dialogs, record, action, label, signal)
+				if (answer === undefined || signal.aborted) return
+				status.textContent = answer.ok ? '' : answer.error
+			} finally {
+				acting = false
+			}
 		}
 
 		const waitingView = (record: RunRecord): HTMLElement[] => {
@@ -151,7 +171,7 @@ export const RunPage = component<RunPageOptions>({
 						textContent: label,
 						on: {
 							click() {
-								void act(action)
+								void act(record, action, label)
 							},
 						},
 					}),
@@ -176,7 +196,6 @@ export const RunPage = component<RunPageOptions>({
 
 		// What the run's stream sent so far, drawn once for each burst of it, with the newest steps in view.
 		const feed = runFeed()
-		const follow = followBottom(signal)
 		let drawing = false
 		const draw = () => {
 			if (drawing) return
@@ -187,7 +206,7 @@ export const RunPage = component<RunPageOptions>({
 				if (record === undefined || signal.aborted) return
 				showRecord(record)
 				showSteps(record, events)
-				follow()
+				bottom.follow()
 			})
 		}
 

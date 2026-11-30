@@ -11,6 +11,7 @@ import {
 	standInModel,
 	standInRunId,
 	standInSchedule,
+	type StandInEngine,
 	type StandInOptions,
 } from './support/stand-in-engine.mts'
 
@@ -26,10 +27,10 @@ async function openBrowser(): Promise<Browser> {
 }
 
 /** The built page, served against a stand-in engine, in a new browser page. */
-async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: string }> {
+async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: string; engine: StandInEngine }> {
 	if (!existsSync(builtPage)) throw new Error('Build the page first: pnpm --filter @mesh-flow/ui build')
 	const home = await temporaryDirectory()
-	await standInEngine(home, options)
+	const engine = await standInEngine(home, options)
 	const stopping = new AbortController()
 	const served = await serveUiFrom(builtPage, { home, keychain: false, port: 0, abortSignal: stopping.signal })
 	onTestFinished(async () => {
@@ -39,7 +40,7 @@ async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: 
 	const page = await (await openBrowser()).newPage()
 	// Fail on the step that hangs, not on the test's own timeout.
 	page.setDefaultTimeout(duration.of('10s').to('ms'))
-	return { page, url: served.url }
+	return { page, url: served.url, engine }
 }
 
 /** As `follow-bottom.mts` has it: how close to the bottom counts as at the bottom. */
@@ -47,6 +48,18 @@ const bottomSlackPx = 48
 
 /** Whether the page is scrolled to its bottom, as the run view follows it: run in the page. */
 const atBottom = `window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - ${String(bottomSlackPx)}`
+
+/**
+ * Whether the page is scrolled down to its bottom, as opposed to fitting the window while it's
+ * still being drawn, where a scroll to the top scrolls nothing: run in the page.
+ */
+const scrolledToBottom = `window.scrollY > 0 && ${atBottom}`
+
+/** Scrolls the page to its top: run in the page. */
+const scrollToTop = 'window.scrollTo(0, 0)'
+
+/** Scrolls the page to its bottom, as someone would by hand: run in the page. */
+const scrollToBottom = 'window.scrollTo(0, document.documentElement.scrollHeight)'
 
 describe.skipIf(process.platform === 'win32')('the page', () => {
 	test('starts a run through the wizard, and answers its question as it comes in', async () => {
@@ -201,7 +214,7 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 
 	test('continues a restartable run and archives a stopped one from the runs list', async () => {
 		// Arrange
-		const { page, url } = await openUi({ runs: ['restartable', 'stopped'] })
+		const { page, url } = await openUi({ runs: [{ status: 'restartable' }, { status: 'stopped' }] })
 		const restartable = standInRunId(1)
 		const stopped = standInRunId(2)
 		const restartableRow = page.getByRole('row', { name: restartable })
@@ -233,6 +246,108 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		expect(stoppedButtons).toEqual(['Continue', 'Archive'])
 		expect(archivedRows).toHaveLength(1)
 		expect(archivedRows[0]).toContain(stopped)
+	})
+
+	test('asks before continuing a run on another build, and continues it only on yes', async () => {
+		// Arrange
+		const { page, url } = await openUi({ runs: [{ status: 'stopped', version: 'v0' }] })
+		const run = standInRunId(1)
+		const row = page.getByRole('row', { name: run })
+		const continueButton = page.getByRole('button', { name: `Continue ${run}` })
+		const dialog = page.getByRole('dialog')
+
+		// Act
+		await page.goto(url)
+		await page.goto(new URL('/runs/', url).href)
+		await continueButton.click()
+		const question = await dialog.textContent()
+		await dialog.getByRole('button', { name: 'Cancel' }).click()
+		await dialog.waitFor({ state: 'detached' })
+		await continueButton.click()
+		await dialog.waitFor()
+		await page.keyboard.press('Escape')
+		await dialog.waitFor({ state: 'detached' })
+		const afterNo = await row.textContent()
+		await continueButton.click()
+		await dialog.getByRole('button', { name: 'Continue' }).click()
+
+		// Assert
+		expect(question).toContain('build v0')
+		expect(question).toContain('build v1 is deployed')
+		expect(afterNo).toContain('stopped')
+		await expect.poll(() => row.textContent()).toContain('starting')
+	})
+
+	test('keeps asking while the runs list redraws under the question', async () => {
+		// Arrange
+		const { page, url, engine } = await openUi({ runs: [{ status: 'stopped', version: 'v0' }, { status: 'stopped' }] })
+		const asked = standInRunId(1)
+		const other = standInRunId(2)
+		const dialog = page.getByRole('dialog')
+
+		// Act
+		await page.goto(url)
+		await page.goto(new URL('/runs/', url).href)
+		await page.getByRole('button', { name: `Continue ${asked}` }).click()
+		await dialog.waitFor()
+		engine.setStatus(other, 'failed')
+		await expect.poll(() => page.getByRole('row', { name: other }).textContent()).toContain('failed')
+		const isStillAsking = await dialog.isVisible()
+		await dialog.getByRole('button', { name: 'Continue' }).click()
+
+		// Assert
+		expect(isStillAsking).toBe(true)
+		await expect.poll(() => page.getByRole('row', { name: asked }).textContent()).toContain('starting')
+	})
+
+	test("takes the question away when the run's page is left, and asks again on it", async () => {
+		// Arrange
+		const { page, url } = await openUi({ runs: [{ status: 'stopped', version: 'v0' }] })
+		const run = standInRunId(1)
+		const continueButton = page.getByRole('button', { name: 'Continue' })
+		const dialog = page.getByRole('dialog')
+
+		// Act
+		await page.goto(url)
+		await page.goto(new URL(`/runs/${run}/`, url).href)
+		await continueButton.click()
+		await dialog.waitFor()
+		await page.goBack()
+		await dialog.waitFor({ state: 'detached' })
+		await page.goForward()
+		await continueButton.click()
+		await dialog.getByRole('button', { name: 'Continue' }).click()
+
+		// Assert
+		await expect.poll(() => page.getByRole('alert').first().textContent()).toBe('')
+		await expect.poll(() => page.getByText('starting').count()).toBeGreaterThan(0)
+	})
+
+	test('shows a tail button once someone scrolls up, which follows the newest steps again', async () => {
+		// Arrange
+		const { page, url } = await openUi({ runs: [{ status: 'stopped' }] })
+		const run = standInRunId(1)
+		// Short, so the run page doesn't fit.
+		await page.setViewportSize({ width: 1000, height: 200 })
+		const tail = page.getByRole('button', { name: 'Tail' })
+
+		// Act
+		await page.goto(url)
+		await page.goto(new URL(`/runs/${run}/`, url).href)
+		await expect.poll(() => page.evaluate(scrolledToBottom)).toBe(true)
+		const shownWhileFollowing = await tail.isVisible()
+		await page.evaluate(scrollToTop)
+		await tail.waitFor()
+		await page.evaluate(scrollToBottom)
+		await tail.waitFor({ state: 'hidden' })
+		await page.evaluate(scrollToTop)
+		await tail.waitFor()
+		await tail.click()
+
+		// Assert
+		expect(shownWhileFollowing).toBe(false)
+		await expect.poll(() => page.evaluate(atBottom)).toBe(true)
+		await expect.poll(() => tail.isVisible()).toBe(false)
 	})
 
 	test("keeps what's typed in one row while another credential is set, and clears a provider's key back to not set", async () => {

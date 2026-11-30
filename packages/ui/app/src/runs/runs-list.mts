@@ -8,7 +8,7 @@ import { onChange } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
 import { RunRecord } from '../_shared/runs.mts'
 import { RunRoute } from './_routes.mts'
-import { actOn, isArchived, runActions, type RunAction } from './run-actions.mts'
+import { confirmedAction, isArchived, runActions, type RunAction } from './run-actions.mts'
 import { inListOrder, shownTime, waitsOn } from './run-labels.mts'
 
 /** What a run's row lets a person do: carry it on, or put it away. Stopping is on the run's own page. */
@@ -40,18 +40,23 @@ export const RunsList = component({
 			}),
 		)
 		const list = append(element('div'))
-		append(actionError)
+		// Questions go here, which no redraw empties.
+		const dialogs = element('div')
+		append(actionError, dialogs)
 
 		// One action per run at a time, so a double click doesn't send a second one that's refused.
 		const acting = new Set<string>()
-		const act = async (id: string, action: RunAction) => {
-			if (acting.has(id)) return
-			acting.add(id)
-			const answer = await actOn(id, action, signal)
-			acting.delete(id)
-			if (signal.aborted) return
-			actionError.textContent = answer.ok ? '' : answer.error
-			refresh()
+		const act = async (record: RunRecord, action: RunAction, label: string) => {
+			if (acting.has(record.id)) return
+			acting.add(record.id)
+			try {
+				const answer = await confirmedAction(dialogs, record, action, label, signal)
+				if (answer === undefined || signal.aborted) return
+				actionError.textContent = answer.ok ? '' : answer.error
+				refresh()
+			} finally {
+				acting.delete(record.id)
+			}
 		}
 
 		const row = (record: RunRecord) =>
@@ -83,7 +88,7 @@ export const RunsList = component({
 								ariaLabel: `${label} ${record.id}`,
 								on: {
 									click() {
-										void act(record.id, action)
+										void act(record, action, label)
 									},
 								},
 							}),

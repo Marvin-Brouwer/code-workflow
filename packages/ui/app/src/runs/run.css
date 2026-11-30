@@ -38,3 +38,9 @@
 	/* The input is indented with tabs: two columns keep a nested payload narrow. */
 	tab-size: 2;
 }
+
+.tail {
+	position: fixed;
+	right: var(--space-m);
+	bottom: var(--space-m);
+}
