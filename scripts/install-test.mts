@@ -41,6 +41,16 @@ const workspaceOnlyConditions = ['source']
 /** How many times cleanup tries a folder Windows still holds, such as one a process just left. */
 const removeRetries = 5
 
+/**
+ * The app's `lib`. With library checks on, `@google/genai`'s types (through pi-ai) need DOM's
+ * `RequestInfo` and `HeadersInit`. The cost: a published `.d.mts` of ours that came to need DOM types
+ * would pass here too.
+ */
+const libraries = ['ES2024', 'DOM']
+
+/** A JSON object read as data, such as a tsconfig or its compilerOptions. */
+const JsonObject = z.record(z.string(), z.unknown())
+
 /** The name and version of a package. */
 const PackageIdentity = z.object({ name: z.string(), version: z.string() })
 
@@ -56,7 +66,7 @@ const AppManifest = z.looseObject({
 const InstalledManifest = z.object({
 	name: z.string(),
 	version: z.string(),
-	exports: z.record(z.string(), z.unknown()).optional(),
+	exports: JsonObject.optional(),
 	dependencies: Ranges.optional(),
 	peerDependencies: Ranges.optional(),
 	optionalDependencies: Ranges.optional(),
@@ -132,16 +142,11 @@ async function copyExample(appDirectory: string, packages: readonly PackedPackag
 	})
 }
 
-const CompilerOptions = z.record(z.string(), z.unknown())
-
-/** The app's `lib`: with library checks on, `@google/genai`'s types (through pi-ai) need DOM's `RequestInfo` and `HeadersInit`. */
-const libraries = ['ES2024', 'DOM']
-
 /** A tsconfig file as data, comments allowed, without following its `extends`. */
 function readTsconfig(file: string): Record<string, unknown> {
-	const read = ts.readConfigFile(file, (fileName) => ts.sys.readFile(fileName))
-	if (read.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'))
-	return z.record(z.string(), z.unknown()).parse(read.config)
+	const configFile = ts.readConfigFile(file, (fileName) => ts.sys.readFile(fileName))
+	if (configFile.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(configFile.error.messageText, '\n'))
+	return JsonObject.parse(configFile.config)
 }
 
 /**
@@ -152,10 +157,10 @@ function readTsconfig(file: string): Record<string, unknown> {
 async function writeStandaloneTsconfig(appDirectory: string): Promise<void> {
 	const base = readTsconfig(path.join(repositoryRoot, 'tsconfig.base.json'))
 	const { extends: _repositoryBase, compilerOptions, ...example } = readTsconfig(path.join(exampleDirectory, 'tsconfig.json'))
-	const { customConditions: _workspaceOnly, ...exampleOptions } = CompilerOptions.parse(compilerOptions ?? {})
+	const { customConditions: _workspaceOnly, ...exampleOptions } = JsonObject.parse(compilerOptions ?? {})
 	await writeJson(path.join(appDirectory, 'tsconfig.json'), {
 		...example,
-		compilerOptions: { ...CompilerOptions.parse(base['compilerOptions'] ?? {}), ...exampleOptions, lib: libraries, skipLibCheck: false },
+		compilerOptions: { ...JsonObject.parse(base['compilerOptions'] ?? {}), ...exampleOptions, lib: libraries, skipLibCheck: false },
 	})
 }
 
@@ -168,22 +173,19 @@ async function readInstalledManifests(appDirectory: string, packages: readonly P
 	)
 }
 
-/** Sibling ranges the packed manifests got wrong: a `workspace:` left in, or a range that misses the sibling's version. */
+/** What is wrong with one sibling range of `dependent`: a `workspace:` left in, or a range that misses the packed `version`. */
+function siblingRangeProblem(dependent: string, sibling: string, range: string, version: string | undefined): readonly string[] {
+	if (version !== undefined && semver.satisfies(version, range, { includePrerelease: true })) return []
+	return [`${dependent} depends on ${sibling}@${range}, which doesn't take ${version ?? 'a packed version'}`]
+}
+
+/** Sibling ranges the packed manifests got wrong. */
 function rangeProblems(manifests: readonly InstalledManifest[]): readonly string[] {
 	const versionOf = new Map(manifests.map(({ name, version }) => [name, version]))
 	return manifests.flatMap((manifest) =>
-		[manifest.dependencies, manifest.peerDependencies, manifest.optionalDependencies].flatMap((ranges) =>
-			Object.entries(ranges ?? {})
-				.filter(([name]) => name.startsWith(siblingScope))
-				.filter(([name, range]) => {
-					const version = versionOf.get(name)
-					return version === undefined || !semver.satisfies(version, range, { includePrerelease: true })
-				})
-				.map(
-					([name, range]) =>
-						`${manifest.name} depends on ${name}@${range}, which doesn't take ${versionOf.get(name) ?? 'a packed version'}`,
-				),
-		),
+		Object.entries({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies })
+			.filter(([sibling]) => sibling.startsWith(siblingScope))
+			.flatMap(([sibling, range]) => siblingRangeProblem(manifest.name, sibling, range, versionOf.get(sibling))),
 	)
 }
 
@@ -194,19 +196,29 @@ function isPublishedSubpath(target: unknown): boolean {
 	return Object.entries(target).some(([condition, value]) => !workspaceOnlyConditions.includes(condition) && isPublishedSubpath(value))
 }
 
-/** The import specifier of every module entry point of every package: `@mesh-flow/github/host` and so on. */
+/** Whether a plain `import` loads the subpath: not a JSON file such as `./package.json`, which needs an import attribute. */
+function isModuleSubpath(subpath: string): boolean {
+	return !subpath.endsWith('.json')
+}
+
+/** The specifier of a subpath: `@mesh-flow/github` and `./host` become `@mesh-flow/github/host`. */
+function specifierOf(name: string, subpath: string): string {
+	return `${name}${subpath.slice(1)}`
+}
+
+/** The import specifier of every module entry point of every package. */
 function entryPoints(manifests: readonly InstalledManifest[]): readonly string[] {
 	return manifests.flatMap(({ name, exports }) =>
 		Object.entries(exports ?? {})
-			.filter(([subpath, target]) => !subpath.endsWith('.json') && isPublishedSubpath(target))
-			.map(([subpath]) => `${name}${subpath.slice(1)}`),
+			.filter(([subpath, target]) => isModuleSubpath(subpath) && isPublishedSubpath(target))
+			.map(([subpath]) => specifierOf(name, subpath)),
 	)
 }
 
-/** Fails when the installed UI package has no built app, which `mesh-flow ui` serves. */
-function checkUiApp(appDirectory: string): void {
+/** What is missing of the UI's built app, which `mesh-flow ui` serves, in the installed UI package. */
+function uiAppProblems(appDirectory: string): readonly string[] {
 	const index = path.join(appDirectory, 'node_modules', uiPackage, uiAppIndex)
-	if (!existsSync(index)) throw new Error(`${uiPackage} was published without its built app: there is no ${index}.`)
+	return existsSync(index) ? [] : [`${uiPackage} was published without its built app: there is no ${index}`]
 }
 
 /** Removes the working folder; a failure to remove it is logged, so it can't hide the test's own result. */
@@ -227,13 +239,12 @@ try {
 	await run('pnpm', ['install'], appDirectory)
 
 	const manifests = await readInstalledManifests(appDirectory, packages)
-	const problems = rangeProblems(manifests)
-	if (problems.length > 0) throw new Error(`The packed manifests have wrong sibling ranges:\n${problems.join('\n')}`)
+	const problems = [...rangeProblems(manifests), ...uiAppProblems(appDirectory)]
+	if (problems.length > 0) throw new Error(`The packed packages are wrong:\n${problems.join('\n')}`)
 	await run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.json'], appDirectory)
 	await run('pnpm', ['exec', 'mesh-flow', 'build'], appDirectory)
 	const importEach = 'for (const specifier of JSON.parse(process.argv[1])) await import(specifier)'
 	await run(process.execPath, ['--input-type=module', '--eval', importEach, JSON.stringify(entryPoints(manifests))], appDirectory)
-	checkUiApp(appDirectory)
 	console.log('The packages install, typecheck, build an app and load outside the workspace.')
 } finally {
 	if (keepWorkingDirectory) console.log(`Left in ${workingDirectory}`)

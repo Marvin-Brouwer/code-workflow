@@ -41,10 +41,12 @@ const ExportTree: z.ZodType<ExportTree> = z.lazy(() => z.union([z.string(), z.nu
 const Bin = z.union([z.string(), z.record(z.string(), z.string())])
 const Dependencies = z.record(z.string(), z.string()).optional()
 
+/** A package that is never published, so this check skips it before reading anything else. */
+const PrivateMarker = z.object({ private: z.literal(true) })
+
 /** The fields of a package.json this check reads. */
 const Manifest = z.object({
 	name: z.string(),
-	private: z.boolean().optional(),
 	version: z.string().optional(),
 	repository: z.object({ url: z.string().optional(), directory: z.string().optional() }).optional(),
 	files: z.array(z.string()).optional(),
@@ -114,14 +116,15 @@ function isPublished(target: string, files: readonly string[]): boolean {
 function publishProblems(manifest: Manifest, folder: string): readonly string[] {
 	const { publishConfig, repository } = manifest
 	const directory = `${packagesFolder}/${folder}`
-	return [
-		...(publishConfig?.registry === registry ? [] : [`publishConfig.registry must be ${registry}`]),
-		...(publishConfig?.access === publicAccess ? [] : [`publishConfig.access must be ${publicAccess}`]),
-		...(publishConfig?.provenance === true ? [] : ['publishConfig.provenance must be true']),
-		...(repository?.url === repositoryUrl ? [] : [`repository.url must be ${repositoryUrl}`]),
-		...(repository?.directory === directory ? [] : [`repository.directory must be ${directory}`]),
-		...(manifest.version === undefined ? ['version is missing'] : []),
+	const rules: readonly (readonly [isMet: boolean, problem: string])[] = [
+		[publishConfig?.registry === registry, `publishConfig.registry must be ${registry}`],
+		[publishConfig?.access === publicAccess, `publishConfig.access must be ${publicAccess}`],
+		[publishConfig?.provenance === true, 'publishConfig.provenance must be true'],
+		[repository?.url === repositoryUrl, `repository.url must be ${repositoryUrl}`],
+		[repository?.directory === directory, `repository.directory must be ${directory}`],
+		[manifest.version !== undefined, 'version is missing'],
 	]
+	return rules.filter(([isMet]) => !isMet).map(([, problem]) => problem)
 }
 
 /** What `files` doesn't publish of what the manifest points at, or can't be read here. */
@@ -154,10 +157,11 @@ function siblingRangeProblems(manifest: Manifest): readonly string[] {
 /** What is wrong with the manifest of the package in `folder`, each line prefixed with its name. */
 async function manifestProblems(folder: string): Promise<readonly string[]> {
 	const text = await readFile(path.join(packagesDirectory, folder, 'package.json'), 'utf8')
-	const parsed = Manifest.safeParse(JSON.parse(text))
+	const json: unknown = JSON.parse(text)
+	if (PrivateMarker.safeParse(json).success) return []
+	const parsed = Manifest.safeParse(json)
 	if (!parsed.success) return [`${folder}: ${z.prettifyError(parsed.error)}`]
 	const manifest = parsed.data
-	if (manifest.private === true) return []
 	const problems = [...publishProblems(manifest, folder), ...fileProblems(manifest), ...siblingRangeProblems(manifest)]
 	return problems.map((problem) => `${manifest.name}: ${problem}`)
 }
