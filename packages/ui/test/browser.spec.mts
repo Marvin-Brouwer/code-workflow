@@ -14,19 +14,27 @@ import {
 	type StandInEngine,
 	type StandInOptions,
 } from './support/stand-in-engine.mts'
+import { stepTimeout } from './support/step-timeout.mts'
 
 /** The page as `pnpm build` makes it: this test runs against the real one. */
 const builtPage = fileURLToPath(new URL('../dist/app', import.meta.url))
 
-/** A browser: the one at `CHROMIUM_PATH`, or else the installed Chrome, as CI runners have. */
+/**
+ * How long starting the browser may take: less than the hook it starts in, so a slow start fails
+ * as one, and leaves no browser behind that nobody closes.
+ */
+const launchTimeout = duration.of('25s')
+
+/** Launches a browser: the one at `CHROMIUM_PATH`, or else the installed Chrome, as CI runners have. */
 function openBrowser(): Promise<Browser> {
 	const executablePath = process.env.CHROMIUM_PATH
-	return chromium.launch(executablePath === undefined ? { channel: 'chrome' } : { executablePath })
+	const timeout = launchTimeout.to('ms')
+	return chromium.launch(executablePath === undefined ? { channel: 'chrome', timeout } : { executablePath, timeout })
 }
 
 /**
- * The one browser of these tests, each in a context of its own. It starts before them, not in the
- * first one: on a busy CI runner starting it took a good part of that test's time.
+ * The one browser these tests share; each test opens a context of its own in it. It starts before
+ * them, not in the first one: on a busy CI runner starting it took a good part of that test's time.
  */
 let browser: Browser | undefined
 
@@ -41,12 +49,12 @@ async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: 
 		stopping.abort()
 		await served.closed
 	})
-	if (browser === undefined) throw new Error('The browser starts before the tests.')
+	if (browser === undefined) throw new Error('openUi runs inside a test of "the page", after its beforeAll started the browser.')
 	const context = await browser.newContext()
 	onTestFinished(() => context.close())
 	const page = await context.newPage()
 	// Fail on the step that hangs, not on the test's own timeout.
-	page.setDefaultTimeout(duration.of('10s').to('ms'))
+	page.setDefaultTimeout(stepTimeout.to('ms'))
 	return { page, url: served.url, engine }
 }
 
