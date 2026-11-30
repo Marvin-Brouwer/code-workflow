@@ -20,16 +20,19 @@ import { stepTimeout } from './support/step-timeout.mts'
 const builtPage = fileURLToPath(new URL('../dist/app', import.meta.url))
 
 /**
- * How long starting the browser may take: less than the hook it starts in, so a slow start fails
- * as one, and leaves no browser behind that nobody closes.
+ * How long starting the browser may take: less than the 30 s `hookTimeout` in vitest.config.mts,
+ * so a slow start fails as a launch error, not a hook timeout, and leaves no browser behind that
+ * nobody closes.
  */
 const launchTimeout = duration.of('25s')
 
 /** Launches a browser: the one at `CHROMIUM_PATH`, or else the installed Chrome, as CI runners have. */
 function openBrowser(): Promise<Browser> {
 	const executablePath = process.env.CHROMIUM_PATH
-	const timeout = launchTimeout.to('ms')
-	return chromium.launch(executablePath === undefined ? { channel: 'chrome', timeout } : { executablePath, timeout })
+	return chromium.launch({
+		timeout: launchTimeout.to('ms'),
+		...(executablePath === undefined ? { channel: 'chrome' } : { executablePath }),
+	})
 }
 
 /**
