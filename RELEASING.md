@@ -83,7 +83,9 @@ the last step is done: a release reaches packages without a trusted publisher an
 (see [A failed release](#a-failed-release)).
 
 1. Create the [`latest` branch](#the-latest-branch).
-2. In the repository's settings, set the default squash merge message to "pull request title".
+2. In the repository's settings, set the default squash merge message to "pull request title" or
+   "pull request title and commit details". The release reads the type from the title only, but a
+   `BREAKING CHANGE:` footer in a branch commit's message makes the squash a breaking change too.
 3. Do steps 3 to 7 of [Adding a package](#adding-a-package) with `./packages/*` as the filter.
 
 ## Adding a package
