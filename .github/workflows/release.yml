@@ -1,7 +1,7 @@
 name: release
 
 # Pushes to main release every package with releasable commits since its last release, as
-# `1.0.0-alpha.N` on the `alpha` dist-tag (multi-semantic-release, see RELEASING.md). Run by hand
+# `1.0.0-alpha.N` on the `latest` dist-tag (multi-semantic-release, see RELEASING.md). Run by hand
 # with `preview`, it publishes the checked-out branch on the `preview` dist-tag instead, to try a
 # branch in an app before it merges. Both publish over OIDC (npm trusted publishing): each
 # package's trusted publisher names this workflow file, so previews can't live in another one.

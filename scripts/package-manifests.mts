@@ -7,7 +7,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 
+/** The repository folder that holds the packages, as written in a package's `repository.directory`. */
 export const packagesFolder = 'packages'
+/** The absolute path of that folder. */
 export const packagesDirectory = fileURLToPath(new URL(`../${packagesFolder}`, import.meta.url))
 
 /** The scope of the packages in `packages/`: a dependency in it is a sibling. */
@@ -48,9 +50,14 @@ export async function packageFolders(): Promise<readonly string[]> {
 		.toSorted()
 }
 
+/** The path of the package.json of the package in `folder`. */
+function packageJsonFile(folder: string): string {
+	return path.join(packagesDirectory, folder, 'package.json')
+}
+
 /** The package.json of the package in `folder`, as data. */
 export async function readPackageJson(folder: string): Promise<unknown> {
-	return JSON.parse(await readFile(path.join(packagesDirectory, folder, 'package.json'), 'utf8'))
+	return JSON.parse(await readFile(packageJsonFile(folder), 'utf8'))
 }
 
 /** Every package in `packages/` that gets published. */
@@ -60,7 +67,7 @@ export async function readPublishedPackages(): Promise<readonly PackageFile[]> {
 			const packageJson = JsonObject.parse(await readPackageJson(folder))
 			// Spread over the file's own object, so writing it back keeps the order of its fields.
 			const manifest = { ...packageJson, ...PackageManifest.parse(packageJson) }
-			return { file: path.join(packagesDirectory, folder, 'package.json'), manifest }
+			return { file: packageJsonFile(folder), manifest }
 		}),
 	)
 	return packages.filter(({ manifest }) => manifest.private !== true)

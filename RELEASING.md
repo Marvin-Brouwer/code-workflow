@@ -11,11 +11,11 @@ Examples, POCs and the root stay private. The plan behind this is
 | `main`, run by hand | first publish | `latest` dist-tag, packages that aren't on npm yet |
 
 The alphas go on `latest`, unlike rooted's prereleases: they are the only line, and pnpm and npm
-pick the `latest` version whenever it fits a range. A `latest` left at the first publish would hold
-every `^1.0.0-alpha.0` there. So an app installs without a tag: `pnpm add @mesh-flow/core`.
+pick the `latest` version whenever it fits a range. If `latest` stayed at the first publish, every
+`^1.0.0-alpha.0` range would resolve to it. So an app installs without a tag: `pnpm add @mesh-flow/core`.
 
-A preview publishes every package, so it fails for a package without a trusted publisher yet: wait
-with previews of a branch that adds a package until its first publish is done.
+Don't run a preview of a branch that adds a package until that package's first publish is done: a
+preview publishes every package, and one without a trusted publisher fails.
 
 ## How a release happens
 
@@ -117,10 +117,10 @@ From then on the release workflow publishes the package over OIDC.
 
 ## A failed release
 
-semantic-release pushes a package's tag before it publishes it, and packages publish one by one. So
-when a publish fails (no trusted publisher, npm down), that package has a tag for a version npm
-doesn't have, while the packages that depend on it did publish, with a range on that version. The
-next release takes the tagged package as released and doesn't try it again.
+semantic-release pushes a package's tag before it publishes it, and packages publish one by one.
+When a publish fails (no trusted publisher, npm down), that package has a tag for a version npm
+doesn't have. The packages that depend on it did publish, with a range on that version. The next
+release takes the tagged package as released and doesn't try it again.
 
 1. Fix the cause, such as a missing trusted publisher.
 2. For each tag whose version isn't on npm (`npm view <name>@<version> version` says E404), delete
