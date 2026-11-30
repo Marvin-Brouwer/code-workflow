@@ -88,11 +88,11 @@ As in rooted, on Node 26 (npm 11, so OIDC works without switching Node versions)
   dist-tag instead. Rooted does that from `pack.yml`, but a package's trusted publisher names one
   workflow file, so here it has to be this one.
 - `first-publish.yml`: workflow dispatch with a pnpm filter. It publishes what isn't on npm yet on
-  `alpha`, with provenance. The token is a short-lived repository secret, not an input as in
-  rooted, because inputs show in a public repository's run details. It runs only on `main`, where
-  it also tags what it published (`<name>@<version>` plus semantic-release's git note): tags on a
-  branch's commits would be lost in the squash merge, and multi-semantic-release refuses to release
-  a package whose dependency it sees as never released.
+  `alpha`, with provenance. The token is a short-lived input, as in rooted, masked before any step
+  can print it, and deleted on npmjs.com after the run. It runs only on `main`, where it also tags
+  what it published (`<name>@<version>` plus semantic-release's git note): tags on a branch's
+  commits would be lost in the squash merge, and multi-semantic-release refuses to release a
+  package whose dependency it sees as never released.
 - No `pack.yml`: the install test packs on every PR already.
 
 ### 5. An install test outside the workspace

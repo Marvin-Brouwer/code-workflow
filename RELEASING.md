@@ -84,7 +84,7 @@ the last step is done: a release reaches packages without a trusted publisher an
 
 1. Create the [`latest` branch](#the-latest-branch).
 2. In the repository's settings, set the default squash merge message to "pull request title".
-3. Do steps 3 to 8 of [Adding a package](#adding-a-package) with `./packages/*` as the filter.
+3. Do steps 3 to 7 of [Adding a package](#adding-a-package) with `./packages/*` as the filter.
 
 ## Adding a package
 
@@ -96,21 +96,20 @@ package is published once with a token, then switched to OIDC. You need to be an
    `files: ["dist", "README.md"]`, `publishConfig` with the registry, public access and provenance,
    version `1.0.0-alpha.0`, siblings as `workspace:^`. `pnpm lint` checks the manifest.
 2. Merge it on its own, with a `chore:` title. It has no trusted publisher yet, so a release of it
-   would fail, and a `chore:` merge releases nothing. Do steps 3 to 8 right after: until they are
+   would fail, and a `chore:` merge releases nothing. Do steps 3 to 7 right after: until they are
    done, merge nothing that releases. A release of a package it depends on, such as
    `@mesh-flow/core`, releases it too, and that fails. Make other packages depend on it in a later
    pull request.
 3. On npmjs.com: Access Tokens > Generate New Token > Granular Access Token. Read and write, for
    the `@mesh-flow` scope (the package doesn't exist yet, so it can't be picked), expiry 7 days.
-4. Add it to the repository as the secret `NPM_FIRST_PUBLISH_TOKEN`: Settings > Secrets and
-   variables > Actions.
-5. Actions > first publish > Run workflow, on `main`, with the package's name as the filter (or
-   `./packages/*` for all; pnpm skips what is already on npm). Besides publishing, it tags the
+4. Actions > first publish > Run workflow, on `main`, with the package's name as the filter (or
+   `./packages/*` for all; pnpm skips what is already on npm) and the token as `npm_token`. The
+   workflow masks the token before any step can print it. Besides publishing, it tags the
    published versions as released, so the next release builds on them.
-6. Check it landed: `npm view @mesh-flow/<name> dist-tags` shows `alpha: 1.0.0-alpha.0`.
-7. On `https://www.npmjs.com/package/@mesh-flow/<name>/access`, add a trusted publisher: GitHub
+5. Check it landed: `npm view @mesh-flow/<name> dist-tags` shows `alpha: 1.0.0-alpha.0`.
+6. On `https://www.npmjs.com/package/@mesh-flow/<name>/access`, add a trusted publisher: GitHub
    Actions, owner `mesh-flow-org`, repository `mesh-flow`, workflow `release.yml`, no environment.
-8. Delete the secret and the token.
+7. Delete the token on npmjs.com: Access Tokens > the token > Delete.
 
 From then on the release workflow publishes the package over OIDC.
 

@@ -11,6 +11,9 @@ on:
         description: 'pnpm filter for the packages to publish: one package such as @mesh-flow/core, or ./packages/* for every package not on npm yet'
         required: true
         default: './packages/*'
+      npm_token:
+        description: 'Granular npm token, read and write on the @mesh-flow scope. Delete it on npmjs.com after the run.'
+        required: true
 
 permissions:
   # The release tags and git notes that mark what this published as released.
@@ -32,6 +35,12 @@ jobs:
         run: |
           echo "::error::Run first publish on main."
           exit 1
+      # An input is plain text, and a step's log header prints its `env`. So the token is masked
+      # first, read from the event file rather than through `env`, and only then handed to npm.
+      - run: |
+          npm_token="$(jq --raw-output '.inputs.npm_token' "$GITHUB_EVENT_PATH")"
+          echo "::add-mask::$npm_token"
+          echo "NODE_AUTH_TOKEN=$npm_token" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -49,8 +58,6 @@ jobs:
       - run: pnpm --filter './packages/*' build
       - env:
           FILTER: ${{ inputs.filter }}
-          # A repository secret only while packages are first published: delete it afterwards.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}
         run: pnpm --filter "$FILTER" publish --tag alpha --no-git-checks --report-summary
       # Tags mark the published versions as released for multi-semantic-release. A notes commit
       # needs an author and a committer.
