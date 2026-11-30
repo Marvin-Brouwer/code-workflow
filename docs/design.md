@@ -258,7 +258,7 @@ export default defineMeshFlow({
 	}),
 	workflows: [
 		userTrigger(fixIssue),
-		webhook(fixIssue, github.issueLabeled('ai-fix').transform((event) => ({ issue: event.issue.number }))),
+		webhook(fixIssue, github.issueLabeled({ label: 'ai-fix' }).transform((event) => ({ issue: event.issue.number }))),
 		schedule(weeklyReport, '0 7 * * 1'),
 	],
 })
@@ -278,7 +278,7 @@ export default defineMeshFlow({
   engine checks it on the host, where workflow code never runs. The secret is set in the UI and
   checked by the engine before anything else, so the sandbox never sees it.
 - **Connectors add shortcuts on top, never something `webhook` can't do.** A schema per event with
-  its signature scheme filled in (`github.issueLabeled(label)`, `gitlab.mergeRequestOpened`), and
+  its signature scheme filled in (`github.issueLabeled({ label })`, `gitlab.mergeRequestOpened`), and
   ready-made triggers built from those for the common case, which also do the mapping:
   `github.onIssueLabeled(fixIssue, 'ai-fix')` starts `fixIssue` with `{ issue }`, and only compiles
   for a workflow whose parameters take that. The delivery id is the run's key: a
@@ -318,7 +318,7 @@ export default defineMeshFlow({
   disable a webhook that keeps getting a 4xx. `.refine` and `.transform` are code, so they run in
   the sandbox when the run starts; a payload they reject ends the run as *not for this workflow*,
   which isn't a failure. Filters belong in the schema's structure where they can
-  (`label: z.object({ name: z.literal('ai-fix') })`), which is what `github.issueLabeled(label)`
+  (`label: z.object({ name: z.literal('ai-fix') })`), which is what `github.issueLabeled({ label })`
   does.
 
 ### Plan deviations (preset pattern)
@@ -402,10 +402,21 @@ directly. Package managers keep working through the proxy on `HTTPS_PROXY`.
 
 ### Model providers
 
-- Agents name a **model id**. The gateway resolves it model-first: the first provider in the
-  user's ordered list that offers it.
+- The app's config declares its **providers**, in order: `modelProviders` in `defineMeshFlow`,
+  each a pi-ai provider kind with an optional base URL (a proxy or a compatible server). This is
+  non-secret team policy, reviewed in git: a base URL decides where prompts and code go, and the
+  repo says what a workflow runs on. Only the keys are per user ([Settings](#9-settings)); a user
+  can leave a provider without one, and nobody adds a provider or a base URL outside git.
+- Agents name a **model id**, or several as a fallback in order (`['claude-opus-5-5', 'gpt-5.5']`).
+  The gateway resolves them model-first: the agent's first model that a provider with a key offers,
+  on the first such provider in the config's order. The model is picked when a loop starts; there's
+  no failover during a loop. What a provider offers is what it lists for that key, asked once a
+  run; pi-ai's catalog stands in for a provider without a model list or one that can't say now.
+  The settings show the same list per provider.
 - Agents are module-level, so the build's description ([Triggers](#triggers)) tells the engine a
-  workflow's models before a run starts, and it checks them against the user's providers up front.
+  workflow's models before a run starts. `mesh-flow build` fails when an agent's model isn't
+  offered by any declared provider kind; each trigger checks the keys up front. A run keeps the
+  providers of the app version it started on.
 - In the sandbox, pi-ai sends each provider's native request over the channel and the gateway
   forwards it with the credential, which keeps provider-specific features (thinking, caching, headers) intact.
 - Usage and cost per run are measured at the gateway.
@@ -470,7 +481,7 @@ export const aws = connector({
   connector's settings and credentials are named entries in the credential store, such as
   `github/token` or `aws/start-url`.
 - Connectors with webhooks may export a zod schema per event with its signature scheme filled in
-  (`github.issueLabeled(label)`) and ready-made triggers built on them
+  (`github.issueLabeled({ label })`) and ready-made triggers built on them
   (`github.onIssueLabeled(workflow, label)`), as shortcuts for `webhook` triggers and for events
   into a running run (review watching). `webhook` itself doesn't need a connector.
 
@@ -478,12 +489,15 @@ export const aws = connector({
 
 | Where | What |
 |---|---|
-| **Git** (workflow repo) | workflows, agents (model ids), the entry file with triggers, static non-secret team config (start URLs, regions, accounts, thresholds) |
-| **UI** (per user) | providers and their order, credentials, logins, overrides of static config |
+| **Git** (workflow repo) | workflows, agents (model ids), the entry file with triggers and the model providers in order, static non-secret team config (start URLs, regions, accounts, thresholds) |
+| **UI** (per user) | provider keys, credentials, logins, overrides of static config |
 | **Host config** | infrastructure only: gateway URL, credential store, KMS key |
 
 - Credentials are stored server-side, encrypted per user (envelope encryption); locally in the OS
   keychain or an encrypted file. Same code path.
+- A provider key is set for the origin its provider's base URL has in git at that moment, and
+  is sent nowhere else. When git moves the provider to another origin, the key counts as not set
+  until the user sets it again, so a reviewed change can't quietly send keys to a new server.
 - Startup fails only on infrastructure. Missing user settings never block startup.
 - Starting a run checks that workflow's requirements and shows a wizard with only what's missing.
 - Triggers (section 4) are declared in git and configured in the UI: webhook signing secrets,

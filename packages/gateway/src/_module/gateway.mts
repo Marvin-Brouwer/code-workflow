@@ -36,14 +36,11 @@ export { openPackageCache, type PackageCache } from '../packages/package-cache.m
 export { knownKinds } from '../providers/model-apis.mts'
 export { oneAtATime, type OneAtATime } from '../one-at-a-time.mts'
 export { projectUrl } from '../project-url.mts'
-export {
-	openProviderSettings,
-	providerCredential,
-	ProviderName,
-	ProviderSetting,
-	type ProviderSettings,
-} from '../providers/provider-settings.mts'
-export { resolveModel, type ModelChoice } from '../providers/resolve-model.mts'
+export { providerModels, type ListedModels, type ProviderModels, type UnlistedModels } from '../providers/provider-models.mts'
+export { isProviderCredential, providerCredential, providerKeyRefusal } from '../providers/provider-credential.mts'
+export { noOriginMessage, providerKeyOf, providerOrigin, storeProviderKey, type ProviderKey } from '../providers/provider-key.mts'
+export { offeringProvider, type OfferedModel } from '../providers/offering-provider.mts'
+export { undeclaredModels } from '../providers/undeclared-models.mts'
 export { mergeUsage, ModelUsage, RunUsage } from '../providers/usage.mts'
 export { missingCredentials, type WantedCredential } from '../settings/missing-credentials.mts'
 export { MissingSetting, SettingFix } from '../settings/missing-setting.mts'

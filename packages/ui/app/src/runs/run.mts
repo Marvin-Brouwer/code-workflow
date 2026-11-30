@@ -1,12 +1,15 @@
 import { choice, component } from '@rooted/components'
 import { z } from 'zod'
-import { read, send, type Answer } from '../_shared/api.mts'
+import { read } from '../_shared/api.mts'
 import { followStream } from '../_shared/follow-stream.mts'
 import { announce, withOwnStream } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
-import { RunEvent, RunRecord, type RunStatus } from '../_shared/runs.mts'
+import { RunEvent, RunRecord, runPath } from '../_shared/runs.mts'
+import { followBottom } from './follow-bottom.mts'
+import { isFinished, oneActionPerRun, runActions, type RunAction } from './run-actions.mts'
 import { RunFacts } from './run-facts.mts'
 import { runFeed } from './run-feed.mts'
+import { RunInput } from './run-input.mts'
 import { RunRequestView } from './run-requests.mts'
 import { attemptsOf, type Attempt, type Step } from './run-steps.mts'
 import { RunUsage } from './run-usage.mts'
@@ -18,15 +21,8 @@ export interface RunPageOptions {
 	readonly id: string
 }
 
-/** What a person can do to a run from its page, as the engine's routes of those names. */
-type RunAction = 'stop' | 'resume' | 'restart'
-
-/** What can be done to a run, and in which statuses the engine takes it. */
-const actions: readonly { readonly action: RunAction; readonly label: string; readonly when: readonly RunStatus[] }[] = [
-	{ action: 'stop', label: 'Stop', when: ['starting', 'running', 'paused', 'restartable'] },
-	{ action: 'resume', label: 'Resume', when: ['paused'] },
-	{ action: 'restart', label: 'Restart', when: ['restartable', 'failed', 'stopped'] },
-]
+/** Everything the run page lets a person do to a run. */
+const pageActions: readonly RunAction[] = ['stop', 'resume', 'restart', 'archive', 'unarchive']
 
 /**
  * One run: its status, what it waits on with the forms that answer it, and its steps as bars, by
@@ -54,10 +50,32 @@ export const RunPage = component<RunPageOptions>({
 		const steps = element('section', {
 			classes: styles.section,
 		})
+		const input = element('section', {
+			classes: styles.section,
+			children: create(RunInput, {
+				run: id,
+			}),
+		})
 		const usage = element('section', {
 			classes: styles.section,
 		})
-		append(heading, facts, buttons, status, waiting, steps, usage)
+		const dialogs = element('div')
+		const tailButton = element('button', {
+			type: 'button',
+			classes: styles.tail,
+			textContent: 'Tail',
+			title: 'Scroll to the newest step and keep following it',
+			hidden: true,
+			on: {
+				click() {
+					bottom.tail()
+				},
+			},
+		})
+		const bottom = followBottom(signal, (isFollowing) => {
+			tailButton.hidden = isFollowing
+		})
+		append(heading, facts, buttons, status, input, steps, waiting, usage, tailButton, dialogs)
 
 		const opened = new Map<string, boolean>()
 		const open: OpenState = {
@@ -69,8 +87,10 @@ export const RunPage = component<RunPageOptions>({
 		// The request forms stay as they are while the run waits on them, so a refresh doesn't clear what's typed.
 		let shownRequests = ''
 
-		const act = async (action: RunAction) => {
-			const answer: Answer<unknown> = await send('POST', `/engine/runs/${encodeURIComponent(id)}/${action}`, {}, RunRecord, signal)
+		const actOneAtATime = oneActionPerRun(dialogs, signal)
+		const act = async (record: RunRecord, action: RunAction, label: string) => {
+			const answer = await actOneAtATime(record, action, label)
+			if (answer === undefined || signal.aborted) return
 			status.textContent = answer.ok ? '' : answer.error
 		}
 
@@ -93,10 +113,13 @@ export const RunPage = component<RunPageOptions>({
 		}
 
 		const usageView = (record: RunRecord): HTMLElement[] => {
-			if (record.usage === undefined) return []
+			const used = record.liveUsage ?? record.usage
+			if (used === undefined) return []
 			return [
 				create(RunUsage, {
-					usage: record.usage,
+					usage: used,
+					// A continued run shows its earlier attempts' usage as so far, until its first model call.
+					live: !isFinished(record),
 				}),
 			]
 		}
@@ -134,19 +157,17 @@ export const RunPage = component<RunPageOptions>({
 				}),
 			)
 			buttons.replaceChildren(
-				...actions
-					.filter(({ when }) => when.includes(record.status))
-					.map(({ action, label }) =>
-						element('button', {
-							type: 'button',
-							textContent: label,
-							on: {
-								click() {
-									void act(action)
-								},
+				...runActions(record, pageActions).map(({ action, label }) =>
+					element('button', {
+						type: 'button',
+						textContent: label,
+						on: {
+							click() {
+								void act(record, action, label)
 							},
-						}),
-					),
+						},
+					}),
+				),
 			)
 			const requests = JSON.stringify(record.pending)
 			if (requests !== shownRequests) {
@@ -165,7 +186,7 @@ export const RunPage = component<RunPageOptions>({
 			)
 		}
 
-		// What the run's stream sent so far, drawn once for each burst of it.
+		// What the run's stream sent so far, drawn once for each burst of it, with the newest steps in view.
 		const feed = runFeed()
 		let drawing = false
 		const draw = () => {
@@ -177,6 +198,7 @@ export const RunPage = component<RunPageOptions>({
 				if (record === undefined || signal.aborted) return
 				showRecord(record)
 				showSteps(record, events)
+				bottom.follow()
 			})
 		}
 
@@ -184,8 +206,8 @@ export const RunPage = component<RunPageOptions>({
 		const fetchRun = async (abortSignal: AbortSignal) => {
 			const started = feed.fetchStarted()
 			const [fetchedRecord, fetchedEvents] = await Promise.all([
-				read(`/engine/runs/${encodeURIComponent(id)}`, RunRecord, abortSignal),
-				read(`/engine/runs/${encodeURIComponent(id)}/events`, z.array(RunEvent), abortSignal),
+				read(runPath(id), RunRecord, abortSignal),
+				read(`${runPath(id)}/events`, z.array(RunEvent), abortSignal),
 			])
 			if (abortSignal.aborted) return
 			if (!fetchedRecord.ok) {
@@ -201,7 +223,7 @@ export const RunPage = component<RunPageOptions>({
 
 		const refreshRun = refresher(fetchRun, signal)
 		withOwnStream(signal)
-		followStream(`/api/engine/runs/${encodeURIComponent(id)}/events`, {
+		followStream(`/api${runPath(id)}/events`, {
 			on: {
 				run: (data) => {
 					const sent = RunRecord.safeParse(data)

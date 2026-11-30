@@ -1,57 +1,117 @@
-import { knownKinds, providerCredential, ProviderName, type GatewayHome } from '@mesh-flow/gateway'
+import {
+	noOriginMessage,
+	providerCredential,
+	providerKeyOf,
+	providerModels,
+	providerOrigin,
+	storeProviderKey,
+	type GatewayHome,
+} from '@mesh-flow/gateway'
+import { ProviderName, type ModelProviderDescription } from '@mesh-flow/protocol'
 import { EngineError } from '../engine/engine-error.mts'
 
-/** A provider as the CLI and the UI list it: its setting, and whether its key is set, never the key. */
+/** A provider as the CLI and the UI list it: as the app's config declares it, and whether its key is set, never the key. */
 export interface ListedProvider {
 	readonly name: string
 	readonly kind: string
 	readonly baseUrl?: string | undefined
+	/** Whether it has a key for where the config sends it now. */
 	readonly hasKey: boolean
+	/** Where its key was set for, when that isn't where the config sends it now: the key isn't used until it's set again. */
+	readonly keySetFor?: string | undefined
 }
 
-/** What adding or changing a provider takes. */
-export interface ProviderInput {
-	readonly name: string
-	readonly kind: string
-	/** Another base URL than the kind's, for a proxy or a compatible server. */
-	readonly baseUrl?: string | undefined
-	/** Its API key. Left out, the key it has stays. */
-	readonly key?: string | undefined
+/** The providers the app's config declares, in the order models are looked up, with whether each has a key. */
+export async function listProviders(
+	home: GatewayHome,
+	declared: readonly ModelProviderDescription[],
+	abortSignal: AbortSignal,
+): Promise<ListedProvider[]> {
+	return Promise.all(
+		declared.map(async (provider): Promise<ListedProvider> => {
+			const { name, kind, baseUrl } = provider
+			const key = await providerKeyOf(home.credentials, provider, abortSignal)
+			return {
+				name,
+				kind,
+				...(baseUrl === undefined ? {} : { baseUrl }),
+				hasKey: key.status === 'set',
+				...(key.status === 'elsewhere' ? { keySetFor: key.origin } : {}),
+			}
+		}),
+	)
 }
 
-/** The providers in the order models are looked up, with whether each has a key. */
-export async function listProviders(home: GatewayHome, abortSignal: AbortSignal): Promise<ListedProvider[]> {
-	const keys = new Set(await home.credentials.names(abortSignal))
-	return (await home.providers.list(abortSignal)).map(({ name, kind, baseUrl }) => ({
-		name,
-		kind,
-		baseUrl,
-		hasKey: keys.has(providerCredential(name)),
-	}))
+/** A model a provider offers, as the CLI and the UI list it: whether agents can use it. */
+export interface ListedModel {
+	readonly id: string
+	readonly usable: boolean
 }
 
-/** Adds a provider at the end of the list, or changes the one with its name, and sets its key when one is given. */
-export async function putProvider(home: GatewayHome, input: ProviderInput, abortSignal: AbortSignal): Promise<void> {
-	if (!knownKinds().some((known) => known.kind === input.kind))
-		throw new EngineError('invalid', `There is no provider kind ${input.kind}. See \`mesh-flow provider kinds\`.`)
-	const name = ProviderName.safeParse(input.name)
-	if (!name.success)
-		throw new EngineError('invalid', `${input.name} isn't a provider name: ${name.error.issues.map(({ message }) => message).join(' ')}`)
-	await home.providers.put({ name: name.data, kind: input.kind, baseUrl: input.baseUrl }, abortSignal)
-	if (input.key !== undefined && input.key.length > 0) await home.credentials.set(providerCredential(name.data), input.key, abortSignal)
+/**
+ * The models a provider offers its key, as the CLI and the UI show them. `provider`: as the
+ * provider listed them. `catalog`: it has no model list, so they're pi-ai's catalog of its kind.
+ * `failed`: it didn't list them, with why.
+ */
+export type ProviderModelList =
+	| { readonly source: 'provider' | 'catalog'; readonly models: readonly ListedModel[] }
+	| { readonly source: 'failed'; readonly reason: string }
+
+/** Asks the provider `name` of the app's config, with its key, which models it offers. */
+export async function listProviderModels(
+	home: GatewayHome,
+	declared: readonly ModelProviderDescription[],
+	name: string,
+	abortSignal: AbortSignal,
+	fetchFromHost: typeof fetch = fetch,
+): Promise<ProviderModelList> {
+	const provider = declaredProvider(declared, name)
+	const key = await providerKeyOf(home.credentials, provider, abortSignal)
+	if (key.status !== 'set')
+		throw new EngineError('invalid', `Provider ${name} has no key for where the config sends it, so it can't be asked for its models.`)
+	const models = await providerModels(provider, { key: key.key, fetchFromHost }, abortSignal)
+	if (models.source === 'failed') return models
+	return {
+		source: models.source,
+		models: [...models.usable.map(({ id }) => ({ id, usable: true })), ...models.unusable.map((id) => ({ id, usable: false }))],
+	}
 }
 
-/** Sets the API key of a provider that is there. */
-export async function setProviderKey(home: GatewayHome, name: string, key: string, abortSignal: AbortSignal): Promise<void> {
+/**
+ * Sets the API key of the provider `name` of the app's config, for where the config sends it now:
+ * the key goes nowhere else, so a config that changes the provider's base URL needs it set again.
+ */
+export async function setProviderKey(
+	home: GatewayHome,
+	declared: readonly ModelProviderDescription[],
+	name: string,
+	key: string,
+	abortSignal: AbortSignal,
+): Promise<void> {
 	if (key.length === 0) throw new EngineError('invalid', 'The key is empty.')
-	if (!(await home.providers.list(abortSignal)).some((known) => known.name === name))
-		throw new EngineError('not-found', `There is no provider ${name}. Add it with \`mesh-flow provider add\`.`)
-	await home.credentials.set(providerCredential(name), key, abortSignal)
+	const provider = declaredProvider(declared, checkedName(name))
+	// Checked here too, so the refusal is an EngineError the CLI and the UI show as invalid.
+	if (providerOrigin(provider) === undefined) throw new EngineError('invalid', noOriginMessage(provider))
+	await storeProviderKey(home.credentials, provider, key, abortSignal)
 }
 
-/** Removes a provider and its key. */
-export async function removeProvider(home: GatewayHome, name: string, abortSignal: AbortSignal): Promise<void> {
-	const removed = await home.providers.remove(name, abortSignal)
-	await home.credentials.remove(providerCredential(name), abortSignal)
-	if (!removed) throw new EngineError('not-found', `There is no provider ${name}.`)
+/** The provider `name` of the app's config, or a `not-found` refusal. */
+function declaredProvider(declared: readonly ModelProviderDescription[], name: string): ModelProviderDescription {
+	const provider = declared.find((known) => known.name === name)
+	if (provider === undefined) throw new EngineError('not-found', `The app's config declares no provider ${name}.`)
+	return provider
+}
+
+/** Removes the API key of the provider `name`. The provider stays in the config, without a key. */
+export async function removeProviderKey(home: GatewayHome, name: string, abortSignal: AbortSignal): Promise<void> {
+	if (!(await home.credentials.remove(providerCredential(checkedName(name)), abortSignal)))
+		throw new EngineError('not-found', `Provider ${name} has no key.`)
+}
+
+/** `name` as a provider's name, or an `invalid` refusal that says why it can't be one. */
+function checkedName(name: string): string {
+	const checked = ProviderName.safeParse(name)
+	if (!checked.success)
+		throw new EngineError('invalid', `${name} isn't a provider name: ${checked.error.issues.map(({ message }) => message).join(' ')}`)
+	return checked.data
 }

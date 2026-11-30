@@ -41,8 +41,9 @@ export const ReviewItem = z.object({
 	body: z.string(),
 	url: z.url(),
 	at: z.iso.datetime({ offset: true }),
-	/** For a comment on a line: where. */
+	/** For a review comment: its file. */
 	path: z.string().optional(),
+	/** Its line, which a comment on the whole file, or on a line that has changed since, has none of. */
 	line: z.int().optional(),
 	/** For a reply in a thread: the thread's first comment. */
 	inReplyTo: ReviewItemId.optional(),

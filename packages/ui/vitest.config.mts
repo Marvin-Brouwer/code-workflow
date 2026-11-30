@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { duration } from '../duration/src/_module/duration.mts'
+import { stepTimeout } from './test/support/step-timeout.mts'
 
 const packagesDirectory = fileURLToPath(new URL('..', import.meta.url))
 
@@ -21,5 +22,7 @@ export default defineConfig({
 		include: ['test/**/*.{test,spec}.mts'],
 		testTimeout: testTimeout.to('ms'),
 		hookTimeout: testTimeout.to('ms'),
+		// As long as a browser test's steps may take, so a poll on a busy runner doesn't give up first.
+		expect: { poll: { timeout: stepTimeout.to('ms') } },
 	},
 })

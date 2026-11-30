@@ -46,6 +46,12 @@ export interface ControlClient {
 	stop(run: string, abortSignal: AbortSignal): Promise<RunRecord>
 	resume(run: string, abortSignal: AbortSignal): Promise<RunRecord>
 	restart(run: string, abortSignal: AbortSignal): Promise<RunRecord>
+	/** What the run was started with: its workflow's parameters. `undefined` for a workflow without any. */
+	input(run: string, abortSignal: AbortSignal): Promise<unknown>
+	/** Archives a run that's over: kept, but left out of lists. */
+	archive(run: string, abortSignal: AbortSignal): Promise<RunRecord>
+	/** Takes a run out of the archive. */
+	unarchive(run: string, abortSignal: AbortSignal): Promise<RunRecord>
 	/**
 	 * The engine's event stream, as server-sent events (see `GET /events`), once the engine
 	 * answered. It ends when the engine closes or `abortSignal` aborts.
@@ -76,13 +82,21 @@ function runPath(run: string): string {
 	return `/runs/${encodeURIComponent(run)}`
 }
 
+/** What `GET /runs/:run/input` answers: the run's input, left out for a workflow without one. */
+const RunInputAnswer = z.object({ input: z.unknown().optional() })
+
+/** What can be done to a run, as the control API's routes of those names. */
+export type RunAction = 'stop' | 'resume' | 'restart' | 'archive' | 'unarchive'
+
 /** A client for the engine that serves on `socketPath`. */
 export function controlClient(socketPath: string): ControlClient {
-	const act = (action: 'stop' | 'resume' | 'restart') => (run: string, abortSignal: AbortSignal) =>
+	const act = (action: RunAction) => (run: string, abortSignal: AbortSignal) =>
 		call(socketPath, RunRecord, 'POST', `${runPath(run)}/${action}`, {}, abortSignal)
 	return Object.freeze({
 		list: (abortSignal) => call(socketPath, z.array(RunRecord), 'GET', '/runs', undefined, abortSignal),
 		get: (run, abortSignal) => call(socketPath, RunRecord, 'GET', runPath(run), undefined, abortSignal),
+		input: async (run, abortSignal) =>
+			(await call(socketPath, RunInputAnswer, 'GET', `${runPath(run)}/input`, undefined, abortSignal)).input,
 		events: (run, abortSignal) => call(socketPath, z.array(RuntimeEvent), 'GET', `${runPath(run)}/events`, undefined, abortSignal),
 		startRun: ({ trigger, input, key, abortSignal }) => call(socketPath, RunRecord, 'POST', '/runs', { trigger, input, key }, abortSignal),
 		answer: (run, requestId, value, abortSignal) =>
@@ -90,6 +104,8 @@ export function controlClient(socketPath: string): ControlClient {
 		stop: act('stop'),
 		resume: act('resume'),
 		restart: act('restart'),
+		archive: act('archive'),
+		unarchive: act('unarchive'),
 		followEngine: (abortSignal) => openStream(socketPath, '/events', {}, abortSignal),
 		followRun: (run, { lastEventId, abortSignal }) =>
 			openStream(socketPath, `${runPath(run)}/events`, runStreamHeaders(lastEventId), abortSignal),
