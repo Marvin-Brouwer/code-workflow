@@ -8,23 +8,28 @@ on:
   workflow_dispatch:
     inputs:
       filter:
-        description: pnpm filter for the packages to publish, such as @mesh-flow/core
+        description: 'pnpm filter for the packages to publish: one package such as @mesh-flow/core, or ./packages/* for every package not on npm yet'
         required: true
         default: './packages/*'
+
+permissions:
+  # The release tags and git notes that mark what this published as released.
+  contents: write
+  # Provenance.
+  id-token: write
 
 concurrency:
   group: first-publish
   cancel-in-progress: false
-
-permissions:
-  contents: read
-  id-token: write
 
 jobs:
   first-publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git fetch origin '+refs/notes/*:refs/notes/*'
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -35,9 +40,18 @@ jobs:
           registry-url: https://registry.npmjs.org/
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter './packages/*' build
-      - name: Publish
-        env:
+      - env:
           FILTER: ${{ inputs.filter }}
           # A repository secret only while packages are first published: delete it afterwards.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}
         run: pnpm --filter "$FILTER" publish --tag alpha --no-git-checks
+      # Tags mark the published versions as released for multi-semantic-release. Only from main:
+      # a tag on a branch's commit is lost when the branch is squash-merged.
+      - if: github.ref == 'refs/heads/main'
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          node scripts/tag-first-publish.mts
+          git push origin --tags
+          git push origin 'refs/notes/semantic-release-*:refs/notes/semantic-release-*'

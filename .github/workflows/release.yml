@@ -2,9 +2,9 @@ name: release
 
 # Pushes to main release every package with releasable commits since its last release, as
 # `1.0.0-alpha.N` on the `alpha` dist-tag (multi-semantic-release, see RELEASING.md). Run by hand
-# with `preview`, it publishes the checked-out branch as `<version>.preview.<run>` on the
-# `preview` dist-tag instead, to try a branch in an app before it merges. Both publish over OIDC
-# (npm trusted publishing): each package's trusted publisher names this workflow file.
+# with `preview`, it publishes the checked-out branch on the `preview` dist-tag instead, to try a
+# branch in an app before it merges. Both publish over OIDC (npm trusted publishing): each
+# package's trusted publisher names this workflow file, so previews can't live in another one.
 on:
   push:
     branches: [main]
@@ -15,15 +15,15 @@ on:
         type: boolean
         default: false
 
+permissions:
+  # Release tags, git notes and GitHub releases.
+  contents: write
+  # npm trusted publishing and provenance.
+  id-token: write
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
 
 jobs:
   release:
@@ -46,24 +46,15 @@ jobs:
           registry-url: https://registry.npmjs.org/
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter './packages/*' build
-
-      - name: Release
-        if: ${{ !inputs.preview }}
-        run: pnpm release
+      - if: ${{ !inputs.preview }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # A preview version sorts after the package's current version and before its next alpha.
-      - name: Publish a preview
-        if: ${{ inputs.preview }}
+        run: pnpm release
+      # Preview versions sort below the released alphas, so only `@preview` installs them, and
+      # each preview package depends on its siblings' previews exactly.
+      - if: ${{ inputs.preview }}
         env:
-          RUN_NUMBER: ${{ github.run_number }}
+          PREVIEW_ID: ${{ github.run_number }}.${{ github.run_attempt }}
         run: |
-          pnpm --filter './packages/*' exec -- node --eval '
-            const { readFileSync, writeFileSync } = require("node:fs")
-            const manifest = JSON.parse(readFileSync("package.json", "utf8"))
-            const separator = manifest.version.includes("-") ? "." : "-"
-            manifest.version = `${manifest.version}${separator}preview.${process.env.RUN_NUMBER}`
-            writeFileSync("package.json", JSON.stringify(manifest, null, "\t") + "\n")
-          '
+          node scripts/preview-version.mts "$PREVIEW_ID"
           pnpm --filter './packages/*' publish --tag preview --no-git-checks

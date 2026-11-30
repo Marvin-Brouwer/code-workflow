@@ -12,7 +12,8 @@ examples do here: `mesh-flow build`, `deploy`, `dev`, `serve`, `ui`. The first u
 big-repo app with data that can't live in this public repository.
 
 Done when: a fresh repository that depends only on published packages builds, deploys and
-completes a run, and a fix to one package ships as a release of that package alone.
+completes a run, and a fix to a leaf package, such as a connector, ships as a release of that
+package alone.
 
 ## Decisions
 
@@ -24,7 +25,9 @@ completes a run, and a fix to one package ships as a release of that package alo
 - **multi-semantic-release, as in rooted.** It runs on pushes to `main` and reads conventional
   commits: `feat` is a minor, `fix` and `perf` a patch, `!` or `BREAKING CHANGE` a major, and
   `docs`, `chore`, `test` and `ci` release nothing. Each package releases from the commits that
-  touch its files. A release of a dependency also releases the packages that depend on it.
+  touch its files. A release of a dependency also releases the packages that depend on it,
+  devDependencies included, with caret ranges (`--deps.prefix=^`; the default is an exact
+  version).
 - **Trusted publishing (OIDC).** No npm token stays in the repository. A trusted publisher can only
   be set on a package that exists, so each package is published once with a short-lived granular
   token, through a first publish workflow.
@@ -64,7 +67,8 @@ doesn't strip types under `node_modules`. `publishConfig.bin` says so, but only 
 - pnpm packs with `publishConfig` applied, then hands the tarball to `npm publish`. OIDC and
   provenance still come from npm 11.
 
-`workspace:` ranges need nothing extra: multi-semantic-release rewrites them itself.
+`workspace:` ranges need nothing extra: multi-semantic-release rewrites them itself, as caret
+ranges with `--deps.prefix=^`.
 
 ### 3. A package check in lint
 
@@ -87,6 +91,9 @@ As in rooted, on Node 26 (npm 11, so OIDC works without switching Node versions)
 - `first-publish.yml`: workflow dispatch with a pnpm filter. It publishes what isn't on npm yet on
   `alpha` with provenance. The token is a short-lived repository secret, not an input as in rooted,
   because inputs show in a public repository's run details.
+  Run on `main`, it also tags what it published (`<name>@<version>` plus semantic-release's git
+  note), since multi-semantic-release refuses to release a package whose dependency it sees as
+  never released.
 - No `pack.yml`: the install test packs on every PR already.
 
 ### 5. An install test outside the workspace

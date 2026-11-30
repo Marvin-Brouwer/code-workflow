@@ -4,13 +4,14 @@ name: pr title
 # release reads: it has to be a conventional commit (`feat:`, `fix:`, `chore:` ...).
 on:
   pull_request:
+    # synchronize too: a required check has to run again on every new head commit.
     types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
 
 jobs:
-  title:
+  conventional-title:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +22,8 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # The root's dependencies are enough for commitlint.
+      - run: pnpm install --frozen-lockfile --filter .
       - env:
           TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$TITLE" | pnpm exec commitlint --verbose
