@@ -196,6 +196,6 @@ describe('Engine.input', () => {
 		reading.abort()
 
 		// Assert
-		await expect(input).rejects.toThrow()
+		await expect(input).rejects.toMatchObject({ name: 'AbortError' })
 	})
 })
