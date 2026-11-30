@@ -7,7 +7,7 @@
  * `node scripts/preview-version.mts <id>`, where the id is unique per publish, such as
  * `<run number>.<run attempt>`. It only changes files in the checkout; the workflow publishes them.
  */
-import { readPublishedPackages, writeManifest, type PackageManifest } from './package-manifests.mts'
+import { readPublishedPackages, writeJson, type PackageManifest } from './package-manifests.mts'
 
 /** Numeric identifiers separated by dots, valid in a semver prerelease: `42.1`. */
 const previewIdPattern = /^\d+(\.\d+)*$/
@@ -36,7 +36,7 @@ const packages = await readPublishedPackages()
 const siblings = new Set(packages.map(({ manifest }) => manifest.name))
 await Promise.all(
 	packages.map(async ({ file, manifest }) => {
-		await writeManifest(file, {
+		await writeJson(file, {
 			...manifest,
 			version,
 			dependencies: withSiblingsAt(manifest.dependencies, siblings, version),

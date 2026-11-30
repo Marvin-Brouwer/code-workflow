@@ -14,29 +14,25 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import semver from 'semver'
 import ts from 'typescript'
 import { z } from 'zod'
+import { JsonObject, Ranges, readPublishedPackages, siblingScope, workspaceOnlyConditions, writeJson } from './package-manifests.mts'
 
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
-const packagesDirectory = path.join(repositoryRoot, 'packages')
 const exampleDirectory = path.join(repositoryRoot, 'examples', 'big-repo')
 const keepWorkingDirectory = process.argv.includes('--keep')
 
-const siblingScope = '@mesh-flow/'
 const uiPackage = '@mesh-flow/ui'
 /** Where the UI package keeps its built app, as its server looks for it. */
 const uiAppIndex = path.join('dist', 'app', 'index.html')
 
 /** Dependencies with install scripts the app has to allow, as the engine's README says. */
 const allowedBuilds = ['koffi']
-
-/** Export conditions that only tools in this repository read; their targets aren't published. */
-const workspaceOnlyConditions = ['source']
 
 /** How many times cleanup tries a folder Windows still holds, such as one a process just left. */
 const removeRetries = 5
@@ -47,14 +43,6 @@ const removeRetries = 5
  * would pass here too.
  */
 const libraries = ['ES2024', 'DOM']
-
-/** A JSON object read as data, such as a tsconfig or its compilerOptions. */
-const JsonObject = z.record(z.string(), z.unknown())
-
-/** The name and version of a package. */
-const PackageIdentity = z.object({ name: z.string(), version: z.string() })
-
-const Ranges = z.record(z.string(), z.string())
 
 /** The dependency fields of the example's package.json; every other field is carried over unchanged. */
 const AppManifest = z.looseObject({
@@ -75,11 +63,6 @@ type InstalledManifest = z.infer<typeof InstalledManifest>
 
 /** A package packed into a tarball. */
 type PackedPackage = { readonly name: string; readonly version: string; readonly tarball: string }
-
-/** `value` as a JSON file, the way the repository writes them. YAML reads it too. */
-async function writeJson(file: string, value: unknown): Promise<void> {
-	await writeFile(file, `${JSON.stringify(value, null, '\t')}\n`)
-}
 
 /** `commandArguments` as one command line for cmd, each argument quoted, since paths may hold spaces. */
 function windowsCommandLine(command: string, commandArguments: readonly string[]): string {
@@ -110,15 +93,12 @@ function tarballFileName(name: string, version: string): string {
 /** Packs every package in `packages/` into `destination`. */
 async function packPackages(destination: string): Promise<readonly PackedPackage[]> {
 	await run('pnpm', ['--filter', './packages/*', 'exec', 'pnpm', 'pack', '--pack-destination', destination], repositoryRoot)
-	const folders = (await readdir(packagesDirectory, { withFileTypes: true })).filter((entry) => entry.isDirectory())
-	return Promise.all(
-		folders.map(async ({ name: folder }) => {
-			const { name, version } = PackageIdentity.parse(
-				JSON.parse(await readFile(path.join(packagesDirectory, folder, 'package.json'), 'utf8')),
-			)
-			return { name, version, tarball: path.join(destination, tarballFileName(name, version)) }
-		}),
-	)
+	const packages = await readPublishedPackages()
+	return packages.map(({ manifest: { name, version } }) => ({
+		name,
+		version,
+		tarball: path.join(destination, tarballFileName(name, version)),
+	}))
 }
 
 /** Copies the example to `appDirectory`, with every package as a dependency from its tarball. */
@@ -194,7 +174,7 @@ function rangeProblems(manifests: readonly InstalledManifest[]): readonly string
 function isPublishedSubpath(target: unknown): boolean {
 	if (typeof target === 'string') return true
 	if (target === null || typeof target !== 'object') return false
-	return Object.entries(target).some(([condition, value]) => !workspaceOnlyConditions.includes(condition) && isPublishedSubpath(value))
+	return Object.entries(target).some(([condition, value]) => !workspaceOnlyConditions.has(condition) && isPublishedSubpath(value))
 }
 
 /** Whether a plain `import` loads the subpath: not a JSON file such as `./package.json`, which needs an import attribute. */

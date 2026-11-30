@@ -31,9 +31,13 @@ package alone.
   be set on a package that exists, so each package is published once with a short-lived granular
   token, through a first publish workflow.
 - **Alpha prereleases until the first stable release.** semantic-release has no 0.x mode: a
-  breaking change goes to the next major. So `main` publishes `1.0.0-alpha.N` on the `alpha`
-  dist-tag, with a `latest` placeholder branch for semantic-release's branch check. No migrations
-  or compatibility code until the first stable release.
+  breaking change goes to the next major. So `main` publishes `1.0.0-alpha.N`, with a `latest`
+  placeholder branch for semantic-release's branch check. No migrations or compatibility code until
+  the first stable release.
+- **Alphas go on the `latest` dist-tag.** pnpm and npm pick the `latest` version whenever it fits a
+  range, so a `latest` left at the first publish would hold every `^1.0.0-alpha.0` there. Rooted
+  publishes its prereleases on their own dist-tag; here they are the only line, so they are
+  `latest`, and an app installs without a tag.
 - **On alpha, an app updates all `@mesh-flow/*` together.** A caret range on an alpha
   (`^1.0.0-alpha.3`) accepts every later alpha, and alphas may break each other. So an older
   package can end up next to a newer sibling it doesn't work with.
@@ -87,12 +91,12 @@ As in rooted, on Node 26 (npm 11, so OIDC works without switching Node versions)
   with generated notes. Run by hand with `preview`, it publishes the branch on a `preview`
   dist-tag instead. Rooted does that from `pack.yml`, but a package's trusted publisher names one
   workflow file, so here it has to be this one.
-- `first-publish.yml`: workflow dispatch with a pnpm filter. It publishes what isn't on npm yet on
-  `alpha` with provenance. The token is a short-lived repository secret, not an input as in rooted,
-  because inputs show in a public repository's run details.
-  Run on `main`, it also tags what it published (`<name>@<version>` plus semantic-release's git
-  note), since multi-semantic-release refuses to release a package whose dependency it sees as
-  never released.
+- `first-publish.yml`: workflow dispatch with a pnpm filter. It publishes what isn't on npm yet,
+  with provenance. The token is a short-lived repository secret, not an input as in rooted, because
+  inputs show in a public repository's run details. It runs only on `main`, where it also tags what
+  it published (`<name>@<version>` plus semantic-release's git note): tags on a branch's commits
+  would be lost in the squash merge, and multi-semantic-release refuses to release a package whose
+  dependency it sees as never released.
 - No `pack.yml`: the install test packs on every PR already.
 
 ### 5. An install test outside the workspace
@@ -117,7 +121,7 @@ only resolve because the workspace hoists them, and types that need a devDepende
   the trusted publisher on npmjs.com: owner, repository, `release.yml`), and the steps to the first
   stable release.
 - Engine README, "Install it in your app": install the engine and the packages the app uses on
-  `@alpha`, `koffi` in `allowBuilds` (pnpm 10 blocks install scripts), and `@mesh-flow/*` in
+  `latest`, `koffi` in `allowBuilds` (pnpm 10 blocks install scripts), and `@mesh-flow/*` in
   `minimumReleaseAgeExclude` when the app sets `minimumReleaseAge`, or fresh releases are held back
   for a day.
 - CLAUDE.md: PR titles are conventional commits.
@@ -129,7 +133,7 @@ As a stack:
 1. Manifests, the package check, the install test, and the engine README section (steps 1 to 3,
    5, and the README part of 6). No publishing yet.
 2. Workflows, `RELEASING.md` and CLAUDE.md (steps 4 and the rest of 6).
-3. Marvin runs first publish for every package and adds the trusted publishers. The next `feat` or
-   `fix` on `main` is the first OIDC release.
+3. Marvin follows RELEASING.md's "First publish of all packages". The next `feat` or `fix` on
+   `main` after that is the first OIDC release.
 
-Then the private big-repo app moves to its own repository and installs from `alpha`.
+Then the private big-repo app moves to its own repository and installs from npm.

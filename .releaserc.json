@@ -34,7 +34,7 @@
 			}
 		],
 		["@semantic-release/npm", { "npmPublish": false }],
-		["@semantic-release/exec", { "publishCmd": "pnpm publish --no-git-checks --tag ${nextRelease.channel}" }],
+		["@semantic-release/exec", { "publishCmd": "pnpm publish --no-git-checks --tag latest" }],
 		["@semantic-release/github", { "successComment": false, "failTitle": false, "releasedLabels": false }]
 	]
 }

@@ -18,7 +18,7 @@ import { readPublishedPackages } from './package-manifests.mts'
 
 const runForOutput = promisify(execFile)
 
-/** The dist-tag and semantic-release channel the first publish uses. */
+/** The semantic-release channel of `main` (`.releaserc.json`), which the release reads back from the note. */
 const channel = 'alpha'
 
 /** Where `pnpm publish --report-summary` lists what it published. */

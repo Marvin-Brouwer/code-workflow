@@ -6,13 +6,16 @@ Examples, POCs and the root stay private. The plan behind this is
 
 | Branch | Workflow | Publishes to |
 |---|---|---|
-| `main` | release | `alpha` dist-tag, as `1.0.0-alpha.N` |
+| `main` | release | `latest` dist-tag, as `1.0.0-alpha.N` |
 | any, run by hand with `preview` | release | `preview` dist-tag, as `0.0.0-preview.<run>.<attempt>` |
-| `main`, run by hand | first publish | `alpha` dist-tag, packages that aren't on npm yet |
+| `main`, run by hand | first publish | `latest` dist-tag, packages that aren't on npm yet |
 
-While on alpha, the `latest` dist-tag isn't maintained: npm points it at the first publish
-(`1.0.0-alpha.0`) and nothing moves it. So an app installs with `@alpha`:
-`pnpm add @mesh-flow/core@alpha`.
+The alphas go on `latest`, unlike rooted's prereleases: they are the only line, and pnpm and npm
+pick the `latest` version whenever it fits a range. A `latest` left at the first publish would hold
+every `^1.0.0-alpha.0` there. So an app installs without a tag: `pnpm add @mesh-flow/core`.
+
+A preview publishes every package, so it fails for a package without a trusted publisher yet: wait
+with previews of a branch that adds a package until its first publish is done.
 
 ## How a release happens
 
@@ -76,7 +79,9 @@ semantic-release to ours.
 
 ## First publish of all packages
 
-Once, before the first release:
+Once, before the first release. Merge nothing that releases (`feat`, `fix`, `perf`, `revert`) until
+the last step is done: a release reaches packages without a trusted publisher and fails for them
+(see [A failed release](#a-failed-release)).
 
 1. Create the [`latest` branch](#the-latest-branch).
 2. In the repository's settings, set the default squash merge message to "pull request title".
@@ -92,8 +97,10 @@ package is published once with a token, then switched to OIDC. You need to be an
    `files: ["dist", "README.md"]`, `publishConfig` with the registry, public access and provenance,
    version `1.0.0-alpha.0`, siblings as `workspace:^`. `pnpm lint` checks the manifest.
 2. Merge it on its own, with a `chore:` title. It has no trusted publisher yet, so a release of it
-   would fail, and a `chore:` merge releases nothing. Make other packages depend on it in a later
-   pull request, after step 5: until it is tagged, their releases fail.
+   would fail, and a `chore:` merge releases nothing. Do steps 3 to 8 right after: until they are
+   done, merge nothing that releases. A release of a package it depends on, such as
+   `@mesh-flow/core`, releases it too, and that fails. Make other packages depend on it in a later
+   pull request.
 3. On npmjs.com: Access Tokens > Generate New Token > Granular Access Token. Read and write, for
    the `@mesh-flow` scope (the package doesn't exist yet, so it can't be picked), expiry 7 days.
 4. Add it to the repository as the secret `NPM_FIRST_PUBLISH_TOKEN`: Settings > Secrets and
@@ -101,12 +108,31 @@ package is published once with a token, then switched to OIDC. You need to be an
 5. Actions > first publish > Run workflow, on `main`, with the package's name as the filter (or
    `./packages/*` for all; pnpm skips what is already on npm). Besides publishing, it tags the
    published versions as released, so the next release builds on them.
-6. Check it landed: `npm view @mesh-flow/<name> dist-tags` shows `alpha: 1.0.0-alpha.0`.
+6. Check it landed: `npm view @mesh-flow/<name> dist-tags` shows `latest: 1.0.0-alpha.0`.
 7. On `https://www.npmjs.com/package/@mesh-flow/<name>/access`, add a trusted publisher: GitHub
    Actions, owner `mesh-flow-org`, repository `mesh-flow`, workflow `release.yml`, no environment.
 8. Delete the secret and the token.
 
 From then on the release workflow publishes the package over OIDC.
+
+## A failed release
+
+semantic-release pushes a package's tag before it publishes it, and packages publish one by one. So
+when a publish fails (no trusted publisher, npm down), that package has a tag for a version npm
+doesn't have, while the packages that depend on it did publish, with a range on that version. The
+next release takes the tagged package as released and doesn't try it again.
+
+1. Fix the cause, such as a missing trusted publisher.
+2. For each tag whose version isn't on npm (`npm view <name>@<version> version` says E404), delete
+   the tag and its note on origin:
+
+   ```sh
+   git push origin --delete '@mesh-flow/<name>@<version>' 'refs/notes/semantic-release-@mesh-flow/<name>@<version>'
+   ```
+
+3. Run the release workflow again (Actions > release > Run workflow, on `main`). It releases those
+   packages again, and the packages that depend on them, so their ranges point at published
+   versions.
 
 ## First stable release
 
