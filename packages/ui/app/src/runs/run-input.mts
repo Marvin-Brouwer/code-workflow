@@ -1,6 +1,7 @@
 import { choice, component } from '@rooted/components'
 import { read } from '../_shared/api.mts'
-import { RunInputAnswer } from '../_shared/runs.mts'
+import { errorText } from '../_shared/error-text.mts'
+import { RunInputAnswer, runPath } from '../_shared/runs.mts'
 import styles from './run.css'
 
 /** Which run's input to show. */
@@ -14,15 +15,10 @@ export const RunInput = component<RunInputOptions>({
 	name: 'run-input',
 	styles,
 	async onMount({ append, element, options, signal }) {
-		const answer = await read(`/engine/runs/${encodeURIComponent(options.run)}/input`, RunInputAnswer, signal)
+		const answer = await read(`${runPath(options.run)}/input`, RunInputAnswer, signal)
 		if (signal.aborted) return
 		if (!answer.ok) {
-			append(
-				element('p', {
-					role: 'alert',
-					textContent: answer.error,
-				}),
-			)
+			append(errorText(element, answer.error))
 			return
 		}
 		const { input } = answer.value

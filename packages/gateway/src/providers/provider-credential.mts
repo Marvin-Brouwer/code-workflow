@@ -17,5 +17,5 @@ export function isProviderCredential(name: string): boolean {
 /** Why `name` isn't set as a plain credential: it's a provider's key, which is tied to the origin its provider is at. */
 export function providerKeyRefusal(name: string): string {
 	const provider = name.slice(providerCredentialPrefix.length)
-	return `${name} is a provider's key, which is tied to where its provider is. Set it with \`mesh-flow provider key ${provider}\`, or on the providers page.`
+	return `${name} is a provider's key, which is tied to where its provider is. Set it with \`mesh-flow provider key ${provider}\`, or on the credentials page.`
 }

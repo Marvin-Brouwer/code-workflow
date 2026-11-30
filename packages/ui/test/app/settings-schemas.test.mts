@@ -45,7 +45,7 @@ describe("the page's copies of the engine's answers", () => {
 })
 
 describe("the page's credential names", () => {
-	test.each(['github/token', 'webhook/fix-issue', 'a.b/c', 'a/./b', 'x/../provider-order', '..', 'no space', ''])(
+	test.each(['github/token', 'webhook/fix-issue', 'a.b/c', 'a/./b', 'x/../providers', '..', 'no space', ''])(
 		'take %j exactly when the gateway does',
 		(name) => {
 			// Act

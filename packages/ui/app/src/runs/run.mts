@@ -4,9 +4,9 @@ import { read } from '../_shared/api.mts'
 import { followStream } from '../_shared/follow-stream.mts'
 import { announce, withOwnStream } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
-import { RunEvent, RunRecord } from '../_shared/runs.mts'
+import { RunEvent, RunRecord, runPath } from '../_shared/runs.mts'
 import { followBottom } from './follow-bottom.mts'
-import { confirmedAction, isFinished, runActions, type RunAction } from './run-actions.mts'
+import { isFinished, oneActionPerRun, runActions, type RunAction } from './run-actions.mts'
 import { RunFacts } from './run-facts.mts'
 import { runFeed } from './run-feed.mts'
 import { RunInput } from './run-input.mts'
@@ -59,7 +59,6 @@ export const RunPage = component<RunPageOptions>({
 		const usage = element('section', {
 			classes: styles.section,
 		})
-		// Questions go here, which no redraw empties.
 		const dialogs = element('div')
 		const tailButton = element('button', {
 			type: 'button',
@@ -88,18 +87,11 @@ export const RunPage = component<RunPageOptions>({
 		// The request forms stay as they are while the run waits on them, so a refresh doesn't clear what's typed.
 		let shownRequests = ''
 
-		// One action at a time, so a double click doesn't send a second one that's refused.
-		let acting = false
+		const actOneAtATime = oneActionPerRun(dialogs, signal)
 		const act = async (record: RunRecord, action: RunAction, label: string) => {
-			if (acting) return
-			acting = true
-			try {
-				const answer = await confirmedAction(dialogs, record, action, label, signal)
-				if (answer === undefined || signal.aborted) return
-				status.textContent = answer.ok ? '' : answer.error
-			} finally {
-				acting = false
-			}
+			const answer = await actOneAtATime(record, action, label)
+			if (answer === undefined || signal.aborted) return
+			status.textContent = answer.ok ? '' : answer.error
 		}
 
 		const waitingView = (record: RunRecord): HTMLElement[] => {
@@ -214,8 +206,8 @@ export const RunPage = component<RunPageOptions>({
 		const fetchRun = async (abortSignal: AbortSignal) => {
 			const started = feed.fetchStarted()
 			const [fetchedRecord, fetchedEvents] = await Promise.all([
-				read(`/engine/runs/${encodeURIComponent(id)}`, RunRecord, abortSignal),
-				read(`/engine/runs/${encodeURIComponent(id)}/events`, z.array(RunEvent), abortSignal),
+				read(runPath(id), RunRecord, abortSignal),
+				read(`${runPath(id)}/events`, z.array(RunEvent), abortSignal),
 			])
 			if (abortSignal.aborted) return
 			if (!fetchedRecord.ok) {
@@ -231,7 +223,7 @@ export const RunPage = component<RunPageOptions>({
 
 		const refreshRun = refresher(fetchRun, signal)
 		withOwnStream(signal)
-		followStream(`/api/engine/runs/${encodeURIComponent(id)}/events`, {
+		followStream(`/api${runPath(id)}/events`, {
 			on: {
 				run: (data) => {
 					const sent = RunRecord.safeParse(data)

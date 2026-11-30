@@ -164,15 +164,15 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		const focused = await page.locator('input:focus').getAttribute('aria-label')
 		await keyField.fill('sk-test')
 		await page.getByRole('button', { name: 'Set provider/anthropic' }).click()
-		await page.getByRole('button', { name: 'Clear provider/anthropic' }).waitFor()
+		await page.getByRole('button', { name: 'Remove provider/anthropic' }).waitFor()
 		const keyState = await page
 			.getByRole('row', { name: /provider\/anthropic/ })
 			.getByRole('cell')
 			.nth(1)
 			.textContent()
 		await page.getByRole('link', { name: 'Providers' }).click()
-		const changeKey = page.getByRole('row', { name: /anthropic/ }).getByRole('link', { name: 'Change key' })
-		await changeKey.waitFor()
+		const replaceKey = page.getByRole('row', { name: /anthropic/ }).getByRole('link', { name: 'Replace key' })
+		await replaceKey.waitFor()
 
 		// Assert
 		expect(proxyRow).toContain('https://llm-proxy.example.com/api/v1')
@@ -184,7 +184,7 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		expect(keyState).toBe('set')
 	})
 
-	test('replaces and clears a credential from its row, without opening anything first', async () => {
+	test('replaces and removes a credential from its row, without opening anything first', async () => {
 		// Arrange
 		const { page, url } = await openUi()
 
@@ -201,7 +201,7 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		await expect.poll(() => newValue.inputValue()).toBe('')
 		const generateButtons = await page.getByRole('button', { name: 'Generate' }).count()
 		const disclosures = await page.locator('table summary').count()
-		await page.getByRole('button', { name: 'Clear github/token' }).click()
+		await page.getByRole('button', { name: 'Remove github/token' }).click()
 		await newValue.waitFor({ state: 'detached' })
 		const shown = await page.locator('main table').textContent()
 
@@ -350,7 +350,7 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		await expect.poll(() => tail.isVisible()).toBe(false)
 	})
 
-	test("keeps what's typed in one row while another credential is set, and clears a provider's key back to not set", async () => {
+	test("keeps what's typed in one row while another credential is set, and removes a provider's key back to not set", async () => {
 		// Arrange
 		const { page, url } = await openUi()
 
@@ -362,11 +362,11 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		await page.getByLabel('Name').fill('github/token')
 		await page.getByLabel('Value', { exact: true }).fill('ghp_first')
 		await page.getByRole('button', { name: 'Set', exact: true }).click()
-		await page.getByRole('button', { name: 'Clear github/token' }).waitFor()
+		await page.getByRole('button', { name: 'Remove github/token' }).waitFor()
 		const typed = await keyField.inputValue()
 		await page.getByRole('button', { name: 'Set provider/anthropic' }).click()
-		await page.getByRole('button', { name: 'Clear provider/anthropic' }).click()
-		await page.getByRole('button', { name: 'Clear provider/anthropic' }).waitFor({ state: 'detached' })
+		await page.getByRole('button', { name: 'Remove provider/anthropic' }).click()
+		await page.getByRole('button', { name: 'Remove provider/anthropic' }).waitFor({ state: 'detached' })
 		const keyState = await page
 			.getByRole('row', { name: /provider\/anthropic/ })
 			.getByRole('cell')

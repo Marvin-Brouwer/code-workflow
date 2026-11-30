@@ -15,8 +15,8 @@ export interface ProviderCommandsOptions {
 /** Whether `provider` has a key, and when its key was set for another origin, which one. */
 function keyText(provider: ListedProvider): string {
 	if (provider.hasKey) return 'key set'
-	if (provider.keySetFor === undefined) return 'no key'
-	return `no key (set for ${provider.keySetFor} before)`
+	if (provider.keySetFor === undefined) return 'key not set'
+	return `key not set (set for ${provider.keySetFor} before)`
 }
 
 /**

@@ -52,7 +52,7 @@ export const ReviewItem = z.object({
 	path: z.string().optional(),
 	/** Its line, which a comment on the whole file, or on a line that has changed since, has none of. */
 	line: z.int().optional(),
-	/** For a comment on a line: the comment it replies to. */
+	/** For a review comment: the comment it replies to. */
 	inReplyTo: ReviewItemId.optional(),
 })
 export type ReviewItem = z.infer<typeof ReviewItem>

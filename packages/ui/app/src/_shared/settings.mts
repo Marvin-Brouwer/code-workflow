@@ -9,7 +9,8 @@ import { z } from 'zod'
 
 /**
  * A provider of the app's config, as the settings list it: never its key, only whether it has one
- * for where the config sends it, and else where its key was set for.
+ * for where the config sends it, and else where its key was set for. `ListedProvider` in
+ * `@mesh-flow/engine`.
  */
 export const ListedProvider = z.object({
 	name: z.string(),
@@ -98,6 +99,11 @@ export function providerOfCredential(name: string): string | undefined {
 /** The settings route of provider `provider`, below which its key and its models are. */
 export function providerPath(provider: string): string {
 	return `/settings/providers/${encodeURIComponent(provider)}`
+}
+
+/** The settings route of provider `provider`'s key, which ties it to the origin the config sends it to. */
+export function providerKeyPath(provider: string): string {
+	return `${providerPath(provider)}/key`
 }
 
 /** What a webhook's secret is stored as in the credential store: `webhook/<webhook>`. */

@@ -46,6 +46,7 @@ export { NotByConnector } from '../not-by-connector.mts'
 export { lookBudget, type LookBudget } from '../review/look-budget.mts'
 export { defaultAppearWithin, defaultLookEvery, defaultToleratedOutage } from '../review/look-interval.mts'
 export { patientLook, type PatientLookOptions } from '../review/patient-look.mts'
+export { polledLook, type PolledLook } from '../review/polled-look.mts'
 export { defaultReplyStage, GoneReply, isGoneReply, ReplyStage } from '../review/reply-stage.mts'
 export { replyTool, type AgentReply, type ReplyInput, type ReplyToolOptions } from '../review/reply-tool.mts'
 export {

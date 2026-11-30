@@ -1,3 +1,4 @@
+import type { ModelConfiguration } from '@mesh-flow/protocol'
 import { z } from 'zod'
 import type { Check } from '../check/check.mts'
 import type { ResultOf } from '../exits/result-of.mts'
@@ -62,7 +63,7 @@ const defined = new Map<string, readonly string[]>()
  * The model ids of every agent made in this process, each agent's in the order they're tried: what
  * the app's runs need a provider for.
  */
-export function definedModels(): string[][] {
+export function definedModels(): ModelConfiguration[] {
 	return [...defined.entries()].toSorted(([first], [second]) => first.localeCompare(second)).map(([, models]) => [...models])
 }
 

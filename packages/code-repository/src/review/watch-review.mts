@@ -1,7 +1,6 @@
-import { poll, wait } from '@mesh-flow/core'
 import type { Duration } from '@mesh-flow/duration'
 import { defaultLookEvery, defaultToleratedOutage } from './look-interval.mts'
-import { patientLook } from './patient-look.mts'
+import { polledLook } from './polled-look.mts'
 
 /** A pull or merge request as a watch reads it: whether it's still open, and which commit it's at. */
 export interface WatchedRequest {
@@ -72,8 +71,7 @@ export async function watchReview<Request extends WatchedRequest, Item extends {
 ): Promise<WatchOutcome<Request>> {
 	const every = options.every ?? defaultLookEvery
 	const { description } = watch
-	const retryingLook = patientLook({ every, toleratedOutage: options.toleratedOutage ?? defaultToleratedOutage })
-	const look = <Result,>(attempt: () => Promise<Result>) => poll(description, () => retryingLook(attempt))
+	const { look, pause, retry } = polledLook(description, { every, toleratedOutage: options.toleratedOutage ?? defaultToleratedOutage })
 	let since: string | undefined
 	// Activity is listed from the latest moment seen, inclusive, so an item at that second comes again.
 	const handled = new Set<string>()
@@ -88,7 +86,7 @@ export async function watchReview<Request extends WatchedRequest, Item extends {
 		for (const item of comments) handled.add(item.id)
 		let handedComments = false
 		if (comments.length > 0 && handlers.comments !== undefined) {
-			const { answered } = await retryingLook(() => watch.showBeingRead(comments))
+			const { answered } = await retry(() => watch.showBeingRead(comments))
 			// Answered before the run started over: the reviewer has the answer already, and writes a new comment if it doesn't settle it.
 			const unanswered = comments.filter((item) => !answered.includes(item.id))
 			if (unanswered.length > 0) await handlers.comments(unanswered)
@@ -105,6 +103,6 @@ export async function watchReview<Request extends WatchedRequest, Item extends {
 			}
 		}
 
-		await poll(description, () => wait(every))
+		await pause()
 	}
 }

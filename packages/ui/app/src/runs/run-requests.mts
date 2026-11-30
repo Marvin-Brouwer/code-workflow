@@ -5,7 +5,7 @@ import { SchemaForm } from '../_forms/schema-form.mts'
 import { read, send } from '../_shared/api.mts'
 import { onChange } from '../_shared/live-events.mts'
 import { refresher } from '../_shared/refresher.mts'
-import { answerSchemaOf, RunRecord, type RunRequest } from '../_shared/runs.mts'
+import { answerSchemaOf, RunRecord, runPath, type RunRequest } from '../_shared/runs.mts'
 import { SignInState } from '../_shared/settings.mts'
 import { signInLink } from '../_shared/sign-in-prompt.mts'
 import { ConnectorsRoute } from '../settings/_routes.mts'
@@ -46,15 +46,7 @@ export const RunRequestView = component<RunRequestOptions>({
 					schema: answerSchemaOf(request),
 					submitLabel: 'Answer',
 					send: async (value, abortSignal) =>
-						shownAnswer(
-							await send(
-								'POST',
-								`/engine/runs/${encodeURIComponent(run)}/answers/${encodeURIComponent(request.id)}`,
-								{ value },
-								RunRecord,
-								abortSignal,
-							),
-						),
+						shownAnswer(await send('POST', `${runPath(run)}/answers/${encodeURIComponent(request.id)}`, { value }, RunRecord, abortSignal)),
 				}),
 			)
 			return

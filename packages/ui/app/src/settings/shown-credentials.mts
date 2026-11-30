@@ -7,7 +7,7 @@ export interface ShownCredential {
 	readonly name: string
 	/** Whether it's set, and for a provider's key, whether it's used. */
 	readonly stateText: string
-	/** Whether the credential store holds a value, so it can be replaced and cleared. */
+	/** Whether the credential store holds a value, so it can be replaced and removed. */
 	readonly stored: boolean
 	/** Whether a value can be sent: a provider's key only for a provider the config declares. */
 	readonly settable: boolean
@@ -18,7 +18,7 @@ const unknownProviderText = 'set, for no provider the config declares'
 
 /**
  * The stored credentials, and the keys of the declared providers, set or not, by name. Without the
- * declared providers, a stored provider key can only be cleared.
+ * declared providers, a stored provider key can only be removed.
  */
 export function shownCredentials(names: readonly string[], providers: readonly ListedProvider[]): ShownCredential[] {
 	const keys = providers.map((provider) => {

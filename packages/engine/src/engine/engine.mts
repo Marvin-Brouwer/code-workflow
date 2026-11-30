@@ -254,9 +254,7 @@ export class Engine {
 
 	/** What the run was started with: its workflow's parameters, as the trigger gave them. `undefined` for a workflow without any. */
 	async input(id: string, abortSignal: AbortSignal): Promise<unknown> {
-		abortSignal.throwIfAborted()
-		const start = await this.#store.loadStart(this.get(id))
-		abortSignal.throwIfAborted()
+		const start = await abortable(this.#store.loadStart(this.get(id)), abortSignal)
 		return start.mode === 'run' ? start.input : undefined
 	}
 
