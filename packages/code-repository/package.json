@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/code-repository",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "What the mesh-flow connectors of code hosts share: checkouts and pushes over git bundles, describing a branch, watching a review and sorting its comments",
 	"keywords": [
 		"agents",
@@ -8,12 +8,12 @@
 		"mesh-flow",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/code-repository#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/code-repository#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/code-repository"
 	},
 	"files": [
@@ -46,10 +46,10 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/core": "workspace:*",
-		"@mesh-flow/duration": "workspace:*",
-		"@mesh-flow/gateway": "workspace:*",
-		"@mesh-flow/git": "workspace:*",
+		"@mesh-flow/core": "workspace:^",
+		"@mesh-flow/duration": "workspace:^",
+		"@mesh-flow/gateway": "workspace:^",
+		"@mesh-flow/git": "workspace:^",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

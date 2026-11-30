@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/gitlab",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "GitLab connector for mesh-flow: checkouts, merge requests, reviews, pipelines, packages and webhooks, on gitlab.com or a GitLab of your own, with credentials on the host only",
 	"keywords": [
 		"agents",
@@ -9,12 +9,12 @@
 		"mesh-flow",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/gitlab#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/gitlab#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/gitlab"
 	},
 	"files": [
@@ -52,11 +52,11 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/code-repository": "workspace:*",
-		"@mesh-flow/core": "workspace:*",
-		"@mesh-flow/duration": "workspace:*",
-		"@mesh-flow/gateway": "workspace:*",
-		"@mesh-flow/git": "workspace:*",
+		"@mesh-flow/code-repository": "workspace:^",
+		"@mesh-flow/core": "workspace:^",
+		"@mesh-flow/duration": "workspace:^",
+		"@mesh-flow/gateway": "workspace:^",
+		"@mesh-flow/git": "workspace:^",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

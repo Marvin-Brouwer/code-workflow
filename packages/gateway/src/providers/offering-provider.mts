@@ -20,7 +20,7 @@ const notAsked: ServedModels = new Map()
 /**
  * Model first: the agent's first model id that a provider with a key offers, on the first such
  * provider in the app's order
- * ([design section 7](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#model-providers)).
+ * ([design section 7](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#model-providers)).
  * `undefined` when none does.
  */
 export function offeringProvider(

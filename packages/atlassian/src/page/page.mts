@@ -22,7 +22,7 @@ export interface ConfluencePage extends PageData {
  * updated as frontmatter. A mention reads as `` `@mention({ name, email, id })` ``, without the
  * email when the site keeps it private. The whole of what an agent reads is in
  * `test/confluence.spec.md` in the repository:
- * https://github.com/Marvin-Brouwer/code-workflow/blob/main/packages/atlassian/test/confluence.spec.md
+ * https://github.com/mesh-flow-org/mesh-flow/blob/main/packages/atlassian/test/confluence.spec.md
  *
  * Collecting a page again writes it again, as it is in Confluence by then. Runs on the host,
  * through the gateway, so the token never reaches the sandbox.

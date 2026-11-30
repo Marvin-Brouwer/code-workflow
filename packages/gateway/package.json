@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/gateway",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "The mesh-flow gateway: runs credentialed tools and model calls on the host, for runs in sandboxes that hold no credentials",
 	"keywords": [
 		"agents",
@@ -9,12 +9,12 @@
 		"mesh-flow",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/gateway#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/gateway#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/gateway"
 	},
 	"files": [
@@ -43,8 +43,8 @@
 	},
 	"dependencies": {
 		"@earendil-works/pi-ai": "^1.5.0",
-		"@mesh-flow/duration": "workspace:*",
-		"@mesh-flow/protocol": "workspace:*",
+		"@mesh-flow/duration": "workspace:^",
+		"@mesh-flow/protocol": "workspace:^",
 		"@napi-rs/keyring": "^2.1.2",
 		"proper-lockfile": "^4.1.2",
 		"write-file-atomic": "^7.0.1",

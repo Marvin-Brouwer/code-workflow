@@ -11,6 +11,9 @@ importers:
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
+      '@types/semver':
+        specifier: ^7.8.0
+        version: 7.8.0
       eslint-plugin-unicorn:
         specifier: 80.0.0
         version: 80.0.0(eslint@10.15.0(jiti@2.7.0))(typescript@6.0.3)
@@ -23,9 +26,15 @@ importers:
       oxlint-tsgolint:
         specifier: 7.0.2006
         version: 7.0.2006
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   examples/big-repo:
     dependencies:
@@ -83,10 +92,10 @@ importers:
   packages/atlassian:
     dependencies:
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       jira.js:
         specifier: ^6.4.0
@@ -147,16 +156,16 @@ importers:
         specifier: ^3.1169.0
         version: 3.1169.0
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       '@mesh-flow/protocol':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../protocol
       zod:
         specifier: ^4.6.7
@@ -178,7 +187,7 @@ importers:
   packages/build:
     dependencies:
       '@mesh-flow/protocol':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../protocol
       rolldown:
         specifier: ^1.3.0
@@ -206,16 +215,16 @@ importers:
   packages/code-repository:
     dependencies:
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       '@mesh-flow/git':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../git
       zod:
         specifier: ^4.6.7
@@ -252,10 +261,10 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(undici@8.12.4)(zod@4.6.7)
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/protocol':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../protocol
       node-forge:
         specifier: ^1.4.3
@@ -304,19 +313,19 @@ importers:
         specifier: ^2.1.6
         version: 2.1.6(hono@4.13.16)
       '@mesh-flow/build':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../build
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       '@mesh-flow/protocol':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../protocol
       '@mesh-flow/sandbox':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../sandbox
       ajv:
         specifier: ^8.20.0
@@ -374,10 +383,10 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(undici@8.12.4)(ws@8.22.1)(zod@4.6.7)
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/protocol':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../protocol
       '@napi-rs/keyring':
         specifier: ^2.1.2
@@ -414,7 +423,7 @@ importers:
   packages/git:
     dependencies:
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       execa:
         specifier: ^10.2.1
@@ -436,19 +445,19 @@ importers:
   packages/github:
     dependencies:
       '@mesh-flow/code-repository':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../code-repository
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       '@mesh-flow/git':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../git
       '@octokit/rest':
         specifier: ^22.0.1
@@ -485,19 +494,19 @@ importers:
   packages/gitlab:
     dependencies:
       '@mesh-flow/code-repository':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../code-repository
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       '@mesh-flow/git':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../git
       zod:
         specifier: ^4.6.7
@@ -531,10 +540,10 @@ importers:
   packages/preset-development:
     dependencies:
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/git':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../git
       zod:
         specifier: ^4.6.7
@@ -587,7 +596,7 @@ importers:
   packages/sandbox:
     dependencies:
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       e2b:
         specifier: ^2.63.0
@@ -621,10 +630,10 @@ importers:
   packages/toolchain-dotnet:
     dependencies:
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@nodable/entities':
         specifier: ^3.1.0
@@ -658,7 +667,7 @@ importers:
   packages/toolchain-node:
     dependencies:
       '@mesh-flow/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@mesh-flow/duration':
@@ -686,13 +695,13 @@ importers:
         specifier: ^2.1.6
         version: 2.1.6(hono@4.13.16)
       '@mesh-flow/duration':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../duration
       '@mesh-flow/engine':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../engine
       '@mesh-flow/gateway':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../gateway
       '@rooted/components':
         specifier: 1.0.0-beta.1
@@ -2242,6 +2251,9 @@ packages:
 
   '@types/retry@0.12.5':
     resolution: {integrity: sha512-3xSjTp3v03X/lSQLkczaN9UIEwJMoMCA1+Nb5HfbJEQWogdeQIyVtTvxPXDQjZ5zws8rFQfVfRdz03ARihPJgw==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/shell-quote@1.7.5':
     resolution: {integrity: sha512-+UE8GAGRPbJVQDdxi16dgadcBfQ+KG2vgZhV1+3A1XmHbmwcdwhCUwIdy+d3pAGrbvgRoVSjeI9vOWyq376Yzw==}
@@ -4808,6 +4820,8 @@ snapshots:
   '@types/retry@0.12.0': {}
 
   '@types/retry@0.12.5': {}
+
+  '@types/semver@7.8.0': {}
 
   '@types/shell-quote@1.7.5': {}
 

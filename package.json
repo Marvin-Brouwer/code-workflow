@@ -10,20 +10,24 @@
 		"poc:sandbox-pause": "pnpm --filter @pocs/sandbox-pause start",
 		"build": "pnpm -r build",
 		"test": "pnpm -r test",
+		"test:install": "node scripts/install-test.mts",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",
-		"lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives",
+		"lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives && node scripts/check-packages.mts",
 		"typecheck": "pnpm -r typecheck",
 		"start:github-issue": "node scripts/start-example.mts github-issue",
 		"start:big-repo": "node scripts/start-example.mts big-repo"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",
+		"@types/semver": "^7.8.0",
 		"eslint-plugin-unicorn": "80.0.0",
 		"oxfmt": "0.77.0",
 		"oxlint": "1.91.0",
 		"oxlint-tsgolint": "7.0.2006",
-		"typescript": "~6.0.3"
+		"semver": "^7.8.6",
+		"typescript": "~6.0.3",
+		"zod": "^4.6.7"
 	},
 	"engines": {
 		"node": ">=26",

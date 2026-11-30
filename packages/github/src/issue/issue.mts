@@ -88,7 +88,7 @@ export interface Issue extends IssueData {
  *
  * A tool for agents and a function for code. In a prompt it renders as the Markdown file's absolute
  * path, so the agent reads as much of it as it needs, also after it changed directory into a
- * checkout ([design: Context](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#context)).
+ * checkout ([design: Context](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#context)).
  * In code, its fields are what GitHub has.
  *
  * Input: `{ repository, number }`, such as `{ repository: 'team/app', number: 12 }`.

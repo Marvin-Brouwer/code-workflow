@@ -75,7 +75,7 @@ export interface JiraIssue extends IssueData {
  * are listed with their URL. A mention reads as `` `@mention({ name, email, id })` ``, without
  * the email when the site keeps it private. The whole of what an agent reads is in
  * `test/jira.spec.md` in the repository:
- * https://github.com/Marvin-Brouwer/code-workflow/blob/main/packages/atlassian/test/jira.spec.md
+ * https://github.com/mesh-flow-org/mesh-flow/blob/main/packages/atlassian/test/jira.spec.md
  *
  * Collecting an issue again writes it again, as it is in Jira by then. Runs on the host, through
  * the gateway, so the token never reaches the sandbox.

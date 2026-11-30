@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/preset-development",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "A development preset for mesh-flow workflows: research and plan shapes, the order repositories are delivered in, a code review check and plan deviations",
 	"keywords": [
 		"agents",
@@ -9,12 +9,12 @@
 		"planning",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/preset-development#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/preset-development#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/preset-development"
 	},
 	"files": [
@@ -42,8 +42,8 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/core": "workspace:*",
-		"@mesh-flow/git": "workspace:*",
+		"@mesh-flow/core": "workspace:^",
+		"@mesh-flow/git": "workspace:^",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

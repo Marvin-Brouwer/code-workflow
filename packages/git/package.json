@@ -1,18 +1,18 @@
 {
 	"name": "@mesh-flow/git",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "Git for mesh-flow: a client whose every command runs, says what it would run, or is tried best-effort, with credentials in the environment and a stop that kills the process",
 	"keywords": [
 		"git",
 		"mesh-flow",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/git#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/git#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/git"
 	},
 	"files": [
@@ -40,7 +40,7 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/duration": "workspace:*",
+		"@mesh-flow/duration": "workspace:^",
 		"execa": "^10.2.1"
 	},
 	"devDependencies": {

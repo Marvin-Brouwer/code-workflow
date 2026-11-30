@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/sandbox",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "One interface over the sandboxes a mesh-flow run lives in: E2B, microsandbox and gVisor",
 	"keywords": [
 		"agents",
@@ -11,12 +11,12 @@
 		"microvm",
 		"sandbox"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/sandbox#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/sandbox#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/sandbox"
 	},
 	"files": [
@@ -59,7 +59,7 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/duration": "workspace:*",
+		"@mesh-flow/duration": "workspace:^",
 		"e2b": "^2.63.0",
 		"microsandbox": "0.7.13",
 		"shell-quote": "^1.12.0",

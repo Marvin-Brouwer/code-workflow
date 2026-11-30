@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/toolchain-node",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "The Node.js toolchain for mesh-flow workflows: the npm registry for the sandbox's package restores",
 	"keywords": [
 		"agents",
@@ -9,12 +9,12 @@
 		"npm",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/toolchain-node#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/toolchain-node#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/toolchain-node"
 	},
 	"files": [
@@ -42,7 +42,7 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/core": "workspace:*"
+		"@mesh-flow/core": "workspace:^"
 	},
 	"devDependencies": {
 		"@mesh-flow/duration": "workspace:*",
