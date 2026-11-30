@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/engine",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "The mesh-flow host process: runs, their sandboxes, input requests, shutdown and the CLI",
 	"keywords": [
 		"agents",
@@ -49,11 +49,11 @@
 	},
 	"dependencies": {
 		"@hono/node-server": "^2.1.6",
-		"@mesh-flow/build": "workspace:*",
-		"@mesh-flow/duration": "workspace:*",
-		"@mesh-flow/gateway": "workspace:*",
-		"@mesh-flow/protocol": "workspace:*",
-		"@mesh-flow/sandbox": "workspace:*",
+		"@mesh-flow/build": "workspace:^",
+		"@mesh-flow/duration": "workspace:^",
+		"@mesh-flow/gateway": "workspace:^",
+		"@mesh-flow/protocol": "workspace:^",
+		"@mesh-flow/sandbox": "workspace:^",
 		"ajv": "^8.20.0",
 		"commander": "^14.0.3",
 		"croner": "^11.0.0",

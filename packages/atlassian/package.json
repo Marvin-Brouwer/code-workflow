@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/atlassian",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "Atlassian connector for mesh-flow: Jira issues, search, transitions, comments and webhooks, and Confluence pages and search, on Cloud and Data Center, with credentials on the host only",
 	"keywords": [
 		"agents",
@@ -53,8 +53,8 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/core": "workspace:*",
-		"@mesh-flow/gateway": "workspace:*",
+		"@mesh-flow/core": "workspace:^",
+		"@mesh-flow/gateway": "workspace:^",
 		"jira.js": "^6.4.0",
 		"jira2md": "^3.0.1",
 		"marklassian": "^1.2.1",

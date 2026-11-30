@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/duration",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "Durations for mesh-flow: written as text such as 1h15m, checked at compile time",
 	"keywords": [
 		"duration",

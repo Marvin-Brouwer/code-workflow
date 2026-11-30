@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/git",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "Git for mesh-flow: a client whose every command runs, says what it would run, or is tried best-effort, with credentials in the environment and a stop that kills the process",
 	"keywords": [
 		"git",
@@ -40,7 +40,7 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@mesh-flow/duration": "workspace:*",
+		"@mesh-flow/duration": "workspace:^",
 		"execa": "^10.2.1"
 	},
 	"devDependencies": {

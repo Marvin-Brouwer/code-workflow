@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/ui",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "The mesh-flow UI: runs, starting workflows and the settings, in a browser on the engine's machine",
 	"keywords": [
 		"agents",
@@ -45,9 +45,9 @@
 	},
 	"dependencies": {
 		"@hono/node-server": "^2.1.6",
-		"@mesh-flow/duration": "workspace:*",
-		"@mesh-flow/engine": "workspace:*",
-		"@mesh-flow/gateway": "workspace:*",
+		"@mesh-flow/duration": "workspace:^",
+		"@mesh-flow/engine": "workspace:^",
+		"@mesh-flow/gateway": "workspace:^",
 		"@rooted/components": "1.0.0-beta.1",
 		"@rooted/router": "1.0.0-beta.1",
 		"@rooted/store": "1.0.0-beta.1",

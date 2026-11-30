@@ -1,6 +1,6 @@
 {
 	"name": "@mesh-flow/core",
-	"version": "0.0.0",
+	"version": "1.0.0-alpha.0",
 	"description": "The mesh-flow authoring vocabulary: workflows as plain async TypeScript, with agents as calls inside them",
 	"keywords": [
 		"agents",
@@ -44,8 +44,8 @@
 		"@earendil-works/chord": "^1.5.0",
 		"@earendil-works/pi-ai": "^1.5.0",
 		"@earendil-works/pi-durable": "^1.5.0",
-		"@mesh-flow/duration": "workspace:*",
-		"@mesh-flow/protocol": "workspace:*",
+		"@mesh-flow/duration": "workspace:^",
+		"@mesh-flow/protocol": "workspace:^",
 		"node-forge": "^1.4.3",
 		"zod": "^4.6.7"
 	},
