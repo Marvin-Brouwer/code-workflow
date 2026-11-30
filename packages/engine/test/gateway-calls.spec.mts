@@ -6,11 +6,12 @@ import {
 	keyFile,
 	openCredentialStore,
 	openGateway,
-	openProviderSettings,
 	SignInNeededError,
+	storeProviderKey,
 	type HostTool,
 	type ResolveRegistryTarget,
 } from '@mesh-flow/gateway'
+import type { ModelProviderDescription } from '@mesh-flow/protocol'
 import type { Sandbox, SandboxBackend } from '@mesh-flow/sandbox'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { z } from 'zod'
@@ -71,7 +72,6 @@ async function openEngine({
 	const gateway = openGateway({
 		home: gatewayHome,
 		credentials: openCredentialStore(path.join(gatewayHome, 'credentials.json'), keyFile(path.join(gatewayHome, 'store.key'))),
-		providers: openProviderSettings(path.join(gatewayHome, 'providers.json')),
 		tools,
 		...(fetch === undefined ? {} : { fetch }),
 		...(registries === undefined ? {} : { registries }),
@@ -125,17 +125,25 @@ ${body}
 /** The model of the app {@link deployModelApp} deploys. */
 const appModel = 'claude-opus-5-5'
 
-/** Deploys an app whose agents use {@link appModel} and whose one workflow succeeds at once. */
-function deployModelApp(deployment: Awaited<ReturnType<typeof openEngine>>['deployment']) {
-	return deployTestApp(deployment, { calls: runtimeScript(`mailbox.send({ type: 'succeeded' })`) }, { models: [appModel] })
+/** The one provider of the app {@link deployModelApp} deploys, which serves {@link appModel}. */
+const workProvider: ModelProviderDescription = { name: 'work', kind: 'anthropic' }
+
+/**
+ * Deploys an app whose agents use {@link appModel}, with `providers` in its config, and whose one
+ * workflow runs `calls`: by default, it succeeds at once.
+ */
+function deployModelApp(
+	deployment: Awaited<ReturnType<typeof openEngine>>['deployment'],
+	providers = [workProvider],
+	calls = runtimeScript(`mailbox.send({ type: 'succeeded' })`),
+) {
+	return deployTestApp(deployment, { calls }, { models: [[appModel]], providers })
 }
 
-/** Adds a provider `work` that serves {@link appModel}, with `key` when one is given. */
-async function withProvider(gatewayHome: string, key?: string) {
-	await openProviderSettings(path.join(gatewayHome, 'providers.json')).put({ name: 'work', kind: 'anthropic' }, abortSignal)
-	if (key === undefined) return
+/** Sets the key of the provider `work`. */
+async function withKey(gatewayHome: string, key: string) {
 	const credentials = openCredentialStore(path.join(gatewayHome, 'credentials.json'), keyFile(path.join(gatewayHome, 'store.key')))
-	await credentials.set('provider/work', key, abortSignal)
+	await storeProviderKey(credentials, workProvider, key, abortSignal)
 }
 
 describe.skipIf(process.platform !== 'linux')('gateway calls', () => {
@@ -469,17 +477,17 @@ mailbox.send({ type: 'succeeded' })
 		expect(JSON.stringify(done)).toContain('engine stopped')
 	})
 
-	test("refuses a run before its sandbox when no provider serves the app's models", async () => {
+	test("refuses a run before its sandbox when no provider in the app's config offers its models", async () => {
 		// Arrange
 		const { engine, deployment } = await openEngine()
-		await deployModelApp(deployment)
+		await deployModelApp(deployment, [])
 
 		// Act
 		const refused = engine.startRun({ ...userRun('calls'), abortSignal })
 
 		// Assert
 		await expect(refused).rejects.toMatchObject({ code: 'unavailable' })
-		await expect(refused).rejects.toThrow('No model providers are set up')
+		await expect(refused).rejects.toThrow("Model claude-opus-5-5 isn't offered by any provider in the config")
 		expect(engine.list()).toEqual([])
 	})
 
@@ -489,7 +497,7 @@ mailbox.send({ type: 'succeeded' })
 		const deployed = await deployTestApp(
 			deployment,
 			{ calls: runtimeScript(`mailbox.send({ type: 'succeeded' })`) },
-			{ tools: ['echo', 'githubComment'], models: [appModel] },
+			{ tools: ['echo', 'githubComment'], models: [[appModel]], providers: [workProvider] },
 		)
 
 		// Act
@@ -497,8 +505,8 @@ mailbox.send({ type: 'succeeded' })
 
 		// Assert
 		expect(missing).toHaveLength(2)
-		expect(missing[0]).toMatchObject({ fix: { kind: 'provider', model: 'claude-opus-5-5' } })
-		expect(missing[0]?.message).toContain('No model providers are set up')
+		expect(missing[0]).toMatchObject({ fix: { kind: 'provider-key', provider: 'work' } })
+		expect(missing[0]?.message).toContain('mesh-flow provider key work')
 		expect(missing[1]).toMatchObject({ fix: { kind: 'connector-for-tools', tools: ['githubComment'] } })
 		expect(missing[1]?.message).toContain('host tools githubComment')
 	})
@@ -548,9 +556,8 @@ mailbox.send({ type: 'succeeded' })
 
 	test("refuses a run when the provider of the app's model has no key", async () => {
 		// Arrange
-		const { engine, deployment, gatewayHome } = await openEngine()
+		const { engine, deployment } = await openEngine()
 		await deployModelApp(deployment)
-		await withProvider(gatewayHome)
 
 		// Act
 		const refused = engine.startRun({ ...userRun('calls'), abortSignal })
@@ -563,12 +570,89 @@ mailbox.send({ type: 'succeeded' })
 		// Arrange
 		const { engine, deployment, gatewayHome } = await openEngine()
 		await deployModelApp(deployment)
-		await withProvider(gatewayHome, 'sk-test')
+		await withKey(gatewayHome, 'sk-test')
 
 		// Act
 		const run = await engine.startRun({ ...userRun('calls'), abortSignal })
 
 		// Assert
 		await untilStatus(engine, run.id, 'succeeded')
+	})
+
+	test("resolves a run's models with the providers of the app version it started on", async () => {
+		// Arrange
+		const { engine, deployment, gatewayHome } = await openEngine()
+		await deployModelApp(
+			deployment,
+			[{ name: 'proxy', kind: 'anthropic', baseUrl: 'https://llm-proxy.example.com' }, workProvider],
+			callingScript(`
+const resolved = await call('call-1', { type: 'resolve-model', models: ['${appModel}'] }, grant.tokens[0])
+event('done', 'called', { resolved: resolved.outcome })
+mailbox.send({ type: 'succeeded' })
+`),
+		)
+		await withKey(gatewayHome, 'sk-test')
+
+		// Act
+		const run = await engine.startRun({ ...userRun('calls'), abortSignal })
+		await untilStatus(engine, run.id, 'succeeded')
+
+		// Assert
+		expect(await engine.events(run.id)).toEqual([
+			expect.objectContaining({ resolved: { ok: true, result: { provider: 'work', kind: 'anthropic', model: appModel } } }),
+		])
+	})
+	test('shows what a run used so far while it goes on, also of calls that end together, and keeps it as its usage once it is over', async () => {
+		// Arrange
+		const sent = vi.fn<typeof fetch>(() =>
+			Promise.resolve(
+				new Response(JSON.stringify({ usage: { input_tokens: 12, output_tokens: 3 } }), {
+					headers: { 'content-type': 'application/json' },
+				}),
+			),
+		)
+		const { engine, deployment, gatewayHome } = await openEngine({ fetch: sent })
+		await deployModelApp(
+			deployment,
+			[workProvider],
+			callingScript(`
+const request = {
+	provider: 'work',
+	model: '${appModel}',
+	path: '/v1/messages',
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ model: '${appModel}', max_tokens: 10, messages: [] }),
+}
+await Promise.all([call('call-1', { type: 'model', request }, grant.tokens[0]), call('call-2', { type: 'model', request }, grant.tokens[1])])
+mailbox.send({ type: 'request', request: { kind: 'input', id: 'more', question: 'Go on?', fields: {} } })
+await mailbox.answer('more', signal)
+mailbox.send({ type: 'succeeded' })
+`),
+		)
+		await withKey(gatewayHome, 'sk-test')
+		const run = await engine.startRun({ ...userRun('calls'), input: { story: 'ABC-1' }, abortSignal })
+		const used = { [appModel]: { requests: 2, inputTokens: 24, outputTokens: 6 } }
+
+		// Act
+		const waiting = await vi.waitFor(
+			() => {
+				const record = engine.get(run.id)
+				// The second save, of both calls, comes a little after the first.
+				if (record.pending.length === 0 || record.liveUsage?.[appModel]?.requests !== used[appModel].requests)
+					throw new Error(`Run is ${record.status}`)
+				return record
+			},
+			{ timeout: duration.of('20s').to('ms'), interval: 50 },
+		)
+		await engine.answer(run.id, 'more', true, abortSignal)
+		const over = await untilStatus(engine, run.id, 'succeeded')
+
+		// Assert
+		expect(waiting.liveUsage).toMatchObject(used)
+		expect(waiting.usage).toBeUndefined()
+		expect(over.usage).toMatchObject(used)
+		expect(over.liveUsage).toBeUndefined()
+		expect(await engine.input(run.id, abortSignal)).toEqual({ story: 'ABC-1' })
 	})
 })

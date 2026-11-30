@@ -5,11 +5,27 @@
  * @module
  */
 export { agent, type Agent, type AgentOptions, type AsToolOptions } from '../agent/agent.mts'
+export type { AgentModel } from '../agent/agent-model.mts'
 export { prompt, type Prompt } from '../agent/prompt.mts'
 export { requestUserInput } from '../agent/request-user-input.mts'
 export { defineMeshFlow, type MeshFlowApp, type MeshFlowOptions } from '../app/define-mesh-flow.mts'
 export { describeApp } from '../app/describe-app.mts'
 export { image, type ImageOptions } from '../app/image.mts'
+export {
+	anthropicClaude,
+	deepSeek,
+	githubCopilot,
+	groq,
+	modelProvider,
+	openAi,
+	openAiCompatible,
+	openRouter,
+	xAi,
+	type ModelProvider,
+	type ModelProviderFactory,
+	type ModelProviderOptions,
+	type OpenAiCompatibleOptions,
+} from '../app/model-provider.mts'
 export { check, runCheck, type Check, type Finding } from '../check/check.mts'
 export type { Exit, Gate } from '../exits/exit.mts'
 export type { ResultOf } from '../exits/result-of.mts'
@@ -32,6 +48,7 @@ export { schedule, scheduleShorthands, type ScheduleShorthand, type ScheduleWhen
 export type { ScheduleTrigger, Trigger, UserTrigger, WebhookTrigger } from '../triggers/trigger.mts'
 export { userTrigger } from '../triggers/user-trigger.mts'
 export { webhook, type WebhookOptions, type WebhookSignature } from '../triggers/webhook.mts'
+export { poll } from '../wait/poll.mts'
 export { wait } from '../wait/wait.mts'
 export { duration, sleep, type Duration, type DurationText } from '@mesh-flow/duration'
 export { DependencyOrderFailed, inDependencyOrder, type DependencyNode } from '../workflow/in-dependency-order.mts'

@@ -48,10 +48,11 @@ export const ReviewItem = z.object({
 	at: z.iso.datetime(),
 	/** For a review: what the reviewer decided. */
 	verdict: z.enum(['approved', 'changes_requested', 'commented', 'dismissed']).optional(),
-	/** For a comment on a line: where. */
+	/** For a review comment: its file. */
 	path: z.string().optional(),
+	/** Its line, which a comment on the whole file, or on a line that has changed since, has none of. */
 	line: z.int().optional(),
-	/** For a comment on a line: the comment it replies to. */
+	/** For a review comment: the comment it replies to. */
 	inReplyTo: ReviewItemId.optional(),
 })
 export type ReviewItem = z.infer<typeof ReviewItem>

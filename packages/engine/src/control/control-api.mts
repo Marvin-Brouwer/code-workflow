@@ -78,6 +78,9 @@ export function controlApi(engine: Engine, { deployment, afterDeploy = () => und
 		return context.json(await engine.startRun({ trigger, input, key, abortSignal: context.req.raw.signal }), 201)
 	})
 	api.get('/runs/:run', (context) => context.json(engine.get(context.req.param('run'))))
+	api.get('/runs/:run/input', async (context) =>
+		context.json({ input: await engine.input(context.req.param('run'), context.req.raw.signal) }),
+	)
 	const followRun = runEventStream(engine)
 	api.get('/runs/:run/events', async (context) =>
 		context.req.header('accept')?.includes('text/event-stream') === true
@@ -91,6 +94,10 @@ export function controlApi(engine: Engine, { deployment, afterDeploy = () => und
 	api.post('/runs/:run/stop', async (context) => context.json(await engine.stop(context.req.param('run'), context.req.raw.signal)))
 	api.post('/runs/:run/resume', async (context) => context.json(await engine.resume(context.req.param('run'), context.req.raw.signal)))
 	api.post('/runs/:run/restart', async (context) => context.json(await engine.restart(context.req.param('run'), context.req.raw.signal)))
+	api.post('/runs/:run/archive', async (context) => context.json(await engine.archive(context.req.param('run'), context.req.raw.signal)))
+	api.post('/runs/:run/unarchive', async (context) =>
+		context.json(await engine.unarchive(context.req.param('run'), context.req.raw.signal)),
+	)
 	api.get('/events', engineEventStream(engine))
 	api.get('/connectors', (context) => context.json(connectors))
 	api.get('/sign-ins', (context) => context.json(engine.signIns()))

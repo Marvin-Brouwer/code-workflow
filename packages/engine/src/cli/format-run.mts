@@ -40,11 +40,14 @@ export function formatRun(record: RunRecord, signIns: readonly SignInState[] = [
 		field('started', record.createdAt),
 		field('updated', record.updatedAt),
 	]
+	if (record.archivedAt) lines.push(field('archived', record.archivedAt))
 	if (record.sandbox) lines.push(field('sandbox', `${record.sandbox.id} on ${record.sandbox.backend}`))
 	if (record.error) lines.push(field('error', record.error))
-	for (const [model, used] of Object.entries(record.usage ?? {})) {
+	// A run that goes on shows what it used so far, as the UI does.
+	const soFar = record.liveUsage === undefined ? '' : ' so far'
+	for (const [model, used] of Object.entries(record.liveUsage ?? record.usage ?? {})) {
 		const tokens = `${String(used.inputTokens)} in, ${String(used.outputTokens)} out, ${String(used.cacheReadTokens)} cached`
-		lines.push(field('usage', `${model}: ${String(used.requests)} requests, ${tokens}, ${used.costUsd.toFixed(4)} USD`))
+		lines.push(field('usage', `${model}: ${String(used.requests)} requests, ${tokens}, ${used.costUsd.toFixed(4)} USD${soFar}`))
 	}
 	for (const request of record.pending) {
 		if (request.kind === 'input') {

@@ -6,7 +6,7 @@
  * @module
  */
 export { openDeployment, type Deployment, type DeploymentVersion } from '../app/deployment.mts'
-export { controlClient, ControlError, DeployedApp, DeployOutcome, type ControlClient } from '../control/control-client.mts'
+export { controlClient, ControlError, DeployedApp, DeployOutcome, type ControlClient, type RunAction } from '../control/control-client.mts'
 export { AnswerBody, controlApi, engineErrorStatus, StartRunBody, type ControlApiOptions } from '../control/control-api.mts'
 export { ShownConnector } from '../control/shown-connector.mts'
 export {
@@ -31,12 +31,13 @@ export { openRunStore, runDirectory, type LoadedRuns, type RunStore } from '../r
 export { gatewayDirectory, openEngineGatewayHome, type EngineGatewayOptions } from '../serve/engine-gateway.mts'
 export { serveEngine, type ServedEngine, type ServeEngineOptions } from '../serve/serve-engine.mts'
 export {
+	listProviderModels,
 	listProviders,
-	putProvider,
-	removeProvider,
+	removeProviderKey,
 	setProviderKey,
+	type ListedModel,
 	type ListedProvider,
-	type ProviderInput,
+	type ProviderModelList,
 } from '../settings/providers.mts'
 export { handleShutdown, type HandleShutdownOptions, type ShutdownProcess } from '../shutdown/handle-shutdown.mts'
 export { uiEntry, type ServedUi, type ServeUi, type ServeUiOptions } from '../ui/ui-host.mts'

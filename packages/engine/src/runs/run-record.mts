@@ -1,5 +1,5 @@
 import { RunUsage } from '@mesh-flow/gateway'
-import { PackageRegistry, RuntimeRequest, TriggerReference } from '@mesh-flow/protocol'
+import { ModelProviderDescription, PackageRegistry, RuntimeRequest, TriggerReference } from '@mesh-flow/protocol'
 import { BackendName, PausedSandbox, SandboxSpecification } from '@mesh-flow/sandbox'
 import { z } from 'zod'
 import { RunId } from './run-id.mts'
@@ -35,6 +35,8 @@ export const RunApp = z.object({
 	tools: z.array(z.string()).default([]),
 	/** The package registries the app restores from, through the gateway: public ones and connectors'. */
 	registries: z.array(PackageRegistry).default([]),
+	/** The model providers the app's config declares, in the order a model is looked up. */
+	providers: z.array(ModelProviderDescription),
 })
 export type RunApp = z.infer<typeof RunApp>
 
@@ -61,6 +63,10 @@ export const RunRecord = z.object({
 	reason: z.string().optional(),
 	/** What the run's model calls used, counted by the gateway, once the run is over. All attempts together. */
 	usage: RunUsage.optional(),
+	/** What the run used so far, with its earlier attempts, while it isn't over: updated after each model call. `usage` once it's over. */
+	liveUsage: RunUsage.optional(),
+	/** When the run was archived: it's kept, but lists leave it out unless asked for archived runs. */
+	archivedAt: z.iso.datetime().optional(),
 	createdAt: z.iso.datetime(),
 	updatedAt: z.iso.datetime(),
 })
