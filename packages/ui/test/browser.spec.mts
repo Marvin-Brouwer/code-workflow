@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { duration } from '@mesh-flow/duration'
 import { chromium, type Browser, type Page } from 'playwright-core'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import { serveUiFrom } from '../src/_module/server.mts'
 import { temporaryDirectory } from './support/served-ui.mts'
 import {
@@ -19,12 +19,16 @@ import {
 const builtPage = fileURLToPath(new URL('../dist/app', import.meta.url))
 
 /** A browser: the one at `CHROMIUM_PATH`, or else the installed Chrome, as CI runners have. */
-async function openBrowser(): Promise<Browser> {
+function openBrowser(): Promise<Browser> {
 	const executablePath = process.env.CHROMIUM_PATH
-	const browser = await chromium.launch(executablePath === undefined ? { channel: 'chrome' } : { executablePath })
-	onTestFinished(() => browser.close())
-	return browser
+	return chromium.launch(executablePath === undefined ? { channel: 'chrome' } : { executablePath })
 }
+
+/**
+ * The one browser of these tests, each in a context of its own. It starts before them, not in the
+ * first one: on a busy CI runner starting it took a good part of that test's time.
+ */
+let browser: Browser | undefined
 
 /** The built page, served against a stand-in engine, in a new browser page. */
 async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: string; engine: StandInEngine }> {
@@ -37,7 +41,10 @@ async function openUi(options: StandInOptions = {}): Promise<{ page: Page; url: 
 		stopping.abort()
 		await served.closed
 	})
-	const page = await (await openBrowser()).newPage()
+	if (browser === undefined) throw new Error('The browser starts before the tests.')
+	const context = await browser.newContext()
+	onTestFinished(() => context.close())
+	const page = await context.newPage()
 	// Fail on the step that hangs, not on the test's own timeout.
 	page.setDefaultTimeout(duration.of('10s').to('ms'))
 	return { page, url: served.url, engine }
@@ -62,6 +69,11 @@ const scrollToTop = 'window.scrollTo(0, 0)'
 const scrollToBottom = 'window.scrollTo(0, document.documentElement.scrollHeight)'
 
 describe.skipIf(process.platform === 'win32')('the page', () => {
+	beforeAll(async () => {
+		browser = await openBrowser()
+	})
+	afterAll(() => browser?.close())
+
 	test('starts a run through the wizard, and answers its question as it comes in', async () => {
 		// Arrange
 		const { page, url } = await openUi()
