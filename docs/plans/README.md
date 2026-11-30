@@ -22,6 +22,11 @@ Decided designs:
   `checkSession`, and CodeArtifact restores in the sandbox through a read-only package proxy.
 - [ui.md](ui.md): the UI, settings wizard and credential store, with a simple run view.
 
+Proposed:
+
+- [npm-releases.md](npm-releases.md): publishing `@mesh-flow/*` to npm with independent versions,
+  semantic-release and trusted publishing.
+
 ## POC pattern
 
 The POCs follow the earlier prototype's pattern: a pnpm workspace, one `@pocs/<name>` project
