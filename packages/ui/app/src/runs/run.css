@@ -28,3 +28,13 @@
 .section {
 	margin-bottom: var(--space-l);
 }
+
+.input {
+	/* About fifteen lines: a long payload scrolls, so the steps below stay in reach. */
+	max-height: 20rem;
+	overflow: auto;
+	border: var(--line);
+	padding: var(--space-s) var(--space-m);
+	/* The input is indented with tabs: two columns keep a nested payload narrow. */
+	tab-size: 2;
+}

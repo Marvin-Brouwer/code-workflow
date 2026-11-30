@@ -40,11 +40,16 @@ export const RunRecord = z.looseObject({
 	error: z.string().optional(),
 	reason: z.string().optional(),
 	usage: z.record(z.string(), ModelUsage).optional(),
+	/** What the run used so far, while it isn't over. */
+	liveUsage: z.record(z.string(), ModelUsage).optional(),
 	archivedAt: z.string().optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
 export type RunRecord = z.infer<typeof RunRecord>
+
+/** What the engine answers for a run's input: left out for a workflow without one. */
+export const RunInputAnswer = z.object({ input: z.unknown().optional() })
 
 /**
  * One node of a run's event tree, as `RuntimeEvent` in `@mesh-flow/protocol`: its own fields besides

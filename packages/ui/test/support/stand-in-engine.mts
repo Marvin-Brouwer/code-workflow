@@ -10,6 +10,27 @@ export const standInSchedule = '0 3 * * *'
 
 const builtAt = '2026-11-23T08:00:00.000Z'
 
+/** Where a run record keeps its usage: `liveUsage` while it goes on, `usage` once it's over. */
+const usageFields = { live: 'liveUsage', final: 'usage' } as const
+
+/** The model the stand-in's agent uses. */
+export const standInModel = 'claude-sonnet-5-5'
+
+/** What each request of the stand-in's model reads. */
+export const inputTokensPerRequest = 100
+/** Output tokens a stand-in model request uses. */
+const outputTokensPerRequest = 10
+
+/** What the stand-in's one model used over so many requests. */
+const modelUsage = (requests: number) => ({
+	requests,
+	inputTokens: requests * inputTokensPerRequest,
+	outputTokens: requests * outputTokensPerRequest,
+	cacheReadTokens: 0,
+	cacheWriteTokens: 0,
+	costUsd: 0,
+})
+
 /**
  * The app the stand-in has deployed: one workflow that needs a GitHub token and a key for its
  * agent's provider, started by two buttons, a webhook without its secret, and a schedule.
@@ -59,7 +80,7 @@ const app = {
 				{ name: 'anthropic', kind: 'anthropic' },
 				{ name: 'proxy', kind: 'openrouter', baseUrl: 'https://llm-proxy.example.com/api/v1' },
 			],
-			models: [['claude-sonnet-5-5']],
+			models: [[standInModel]],
 		},
 	},
 }
@@ -71,6 +92,8 @@ interface StandInRun {
 	events: { id: string; type: string; at: string; parentId?: string; [field: string]: unknown }[]
 	updatedAt: string
 	archivedAt?: string | undefined
+	input?: unknown
+	usage?: { kind: keyof typeof usageFields; requests: number } | undefined
 }
 
 /** The width of the number after the `f` in a stand-in run id, so the id is as long as the engine's. */
@@ -125,6 +148,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			},
 			status: run.status,
 			...(run.archivedAt === undefined ? {} : { archivedAt: run.archivedAt }),
+			...(run.usage === undefined ? {} : { [usageFields[run.usage.kind]]: { [standInModel]: modelUsage(run.usage.requests) } }),
 			cursor: 0,
 			pending: run.pending,
 			createdAt: builtAt,
@@ -147,7 +171,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 		const gatewayHome = await openEngineGatewayHome(home, context.req.raw.signal, { keychain: false })
 		const names = await gatewayHome.credentials.names(context.req.raw.signal)
 		const providerKey = {
-			message: 'Provider anthropic offers model claude-sonnet-5-5 but has no API key. Set it with `mesh-flow provider key anthropic`.',
+			message: `Provider anthropic offers model ${standInModel} but has no API key. Set it with \`mesh-flow provider key anthropic\`.`,
 			fix: { kind: 'provider-key', provider: 'anthropic' },
 		}
 		const githubToken = {
@@ -169,6 +193,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			pending: [],
 			events: [],
 			updatedAt: builtAt,
+			input,
 		}
 		runs.set(run.id, run)
 		const root = event(run, 'workflow', undefined, { workflow: 'fix-issue' })
@@ -178,7 +203,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			result: '{"title":"The dice roll a 7"}',
 		})
 		// What a sandbox writes can carry markup meant to run in the page: it has to show as text.
-		const loop = event(run, 'loop', root, { model: 'claude-sonnet-5-5' })
+		const loop = event(run, 'loop', root, { model: standInModel })
 		event(run, 'turn', loop, { turn: 1, text: '<script>window.injected = true</script>' })
 		event(run, 'tool-call', loop, {
 			tool: 'read',
@@ -188,6 +213,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 			result: '<img src=x onerror="window.injected = true">',
 		})
 		event(run, 'loop-succeeded', loop)
+		run.usage = { kind: 'live', requests: 1 }
 		event(run, 'input', root, { question: 'Which die is wrong?' })
 		run.pending = [{ kind: 'input', id: 'input-1', question: 'Which die is wrong?', fields: { answer: { type: 'string' } } }]
 		changed(run)
@@ -195,6 +221,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 	})
 	api.get('/runs', (context) => context.json([...runs.values()].map(record)))
 	api.get('/runs/:run', (context) => context.json(record(found(context.req.param('run')))))
+	api.get('/runs/:run/input', (context) => context.json({ input: found(context.req.param('run')).input }))
 	api.get('/runs/:run/events', (context) =>
 		context.req.header('accept')?.includes('text/event-stream') === true
 			? followRun(context, context.req.param('run'))
@@ -209,6 +236,7 @@ export async function standInEngine(home: string, options: StandInOptions = {}) 
 		event(run, 'workflow-succeeded', '1-1', { answer: value.answer })
 		run.pending = []
 		run.status = 'succeeded'
+		run.usage = { kind: 'final', requests: 2 }
 		changed(run)
 		return context.json(record(run))
 	})

@@ -5,7 +5,14 @@ import { chromium, type Browser, type Page } from 'playwright-core'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { serveUiFrom } from '../src/_module/server.mts'
 import { temporaryDirectory } from './support/served-ui.mts'
-import { standInEngine, standInRunId, standInSchedule, type StandInOptions } from './support/stand-in-engine.mts'
+import {
+	inputTokensPerRequest,
+	standInEngine,
+	standInModel,
+	standInRunId,
+	standInSchedule,
+	type StandInOptions,
+} from './support/stand-in-engine.mts'
 
 /** The page as `pnpm build` makes it: this test runs against the real one. */
 const builtPage = fileURLToPath(new URL('../dist/app', import.meta.url))
@@ -67,6 +74,10 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		const shownMarkup = await page.locator('main').textContent()
 		const madeElements = await page.locator('main script, main img').count()
 		const ranScript = await page.evaluate(() => 'injected' in globalThis)
+		// The input is read on its own, after the run shows.
+		const shownInput = await page.locator('h2:text-is("Input") + pre').textContent()
+		const liveUsage = await page.getByRole('row', { name: standInModel }).textContent()
+		const liveHeading = await page.getByRole('heading', { name: 'Usage so far' }).count()
 		// The steps don't fit, so the page has followed them down, to the question below them.
 		await expect.poll(() => page.evaluate(atBottom)).toBe(true)
 		const questionBox = await page.getByLabel('answer').boundingBox()
@@ -87,6 +98,11 @@ describe.skipIf(process.platform === 'win32')('the page', () => {
 		expect(questionInView).toBe(true)
 		await expect.poll(() => page.locator('dd').first().textContent()).toBe('succeeded')
 		await expect.poll(() => page.getByRole('status').filter({ hasText: 'Live' }).count()).toBe(1)
+		await expect.poll(() => page.getByRole('heading', { name: 'Usage', exact: true }).count()).toBe(1)
+		expect(JSON.parse(shownInput ?? 'null')).toEqual({ issue: { repository: 'octo/dice', number: 63 } })
+		expect(liveHeading).toBe(1)
+		expect(liveUsage).toContain(String(inputTokensPerRequest))
+		expect(await page.getByRole('row', { name: standInModel }).textContent()).toContain(String(2 * inputTokensPerRequest))
 	})
 
 	test('sets up what is missing, then hides the bar and shows the triggers', async () => {

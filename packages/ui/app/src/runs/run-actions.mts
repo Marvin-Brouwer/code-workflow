@@ -24,6 +24,11 @@ const continuableStatuses: ReadonlySet<RunStatus> = new Set(['restartable', 'fai
 /** A run that's over, as the engine's set of the same name: nothing of it runs any more, so it can be archived. */
 const finishedStatuses: ReadonlySet<RunStatus> = new Set(['succeeded', 'failed', 'stopped', 'skipped'])
 
+/** Whether a run is over: what it used is then all in `usage`. */
+export function isFinished(record: RunRecord): boolean {
+	return finishedStatuses.has(record.status)
+}
+
 /** Whether a run is in the archive. */
 export function isArchived(record: RunRecord): boolean {
 	return record.archivedAt !== undefined
@@ -51,7 +56,7 @@ const actions: readonly RunActionRule[] = [
 	{
 		action: 'archive',
 		label: 'Archive',
-		takes: (record) => finishedStatuses.has(record.status) && !isArchived(record),
+		takes: (record) => isFinished(record) && !isArchived(record),
 	},
 	{
 		action: 'unarchive',
