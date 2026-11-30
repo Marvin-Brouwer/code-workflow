@@ -1,6 +1,6 @@
 import { component } from '@rooted/components'
 import { send } from '../_shared/api.mts'
-import { NoContent } from '../_shared/settings.mts'
+import { NoContent, providerKeyPath } from '../_shared/settings.mts'
 import styles from './forms.css'
 import { formStatus, submitActions } from './form-parts.mts'
 import { formText } from './form-text.mts'
@@ -43,14 +43,7 @@ export const ProviderKeyForm = component<ProviderKeyFormOptions>({
 					submit: submitForm({
 						status,
 						abortSignal: signal,
-						send: (form, abortSignal) =>
-							send(
-								'PUT',
-								`/settings/providers/${encodeURIComponent(provider)}/key`,
-								{ key: formText(form, 'key') },
-								NoContent,
-								abortSignal,
-							),
+						send: (form, abortSignal) => send('PUT', providerKeyPath(provider), { key: formText(form, 'key') }, NoContent, abortSignal),
 						done,
 					}),
 				},

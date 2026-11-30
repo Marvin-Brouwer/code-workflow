@@ -1,6 +1,8 @@
 import path from 'node:path'
+import type { Api, Model } from '@earendil-works/pi-ai'
 import {
 	isConnectorRegistry,
+	openAiCompatibleKind,
 	registryKey,
 	stagedFileName,
 	uniqueRegistries,
@@ -8,6 +10,8 @@ import {
 	type CallMessage,
 	type EndpointGrant,
 	type GatewayCall,
+	type ModelConfiguration,
+	type ModelProviderDescription,
 	type ModelResponse,
 	type PackageRegistry,
 	type PackageRequest,
@@ -24,11 +28,14 @@ import type { ResolveRegistryTarget } from './packages/connector-registry.mts'
 import { connectorRegistryFetch, fetchFromConnectorRegistry } from './packages/fetch-from-connector-registry.mts'
 import { fetchFromPublicRegistry, type RegistryAnswer } from './packages/fetch-from-public-registry.mts'
 import { openPackageCache, type PackageCache } from './packages/package-cache.mts'
-import { providerCredential, type ProviderSettings } from './providers/provider-settings.mts'
-import { chosenModel, noProviderMessage, offeringProvider, resolveModel } from './providers/resolve-model.mts'
-import { sendModelRequest } from './providers/send-model-request.mts'
+import { providerKeyOf, providerOrigin, type ProviderKey } from './providers/provider-key.mts'
+import { chosenModel, offeredModel, offeringProvider, type OfferedModel, type ServedModels } from './providers/offering-provider.mts'
+import { providerModels, type ProviderModels } from './providers/provider-models.mts'
+import { baseUrlOf, sendModelRequest } from './providers/send-model-request.mts'
+import { webOrigin } from './providers/web-origin.mts'
+import { notOfferedMessage } from './providers/undeclared-models.mts'
 import { addUsage, usageOf, type RunUsage } from './providers/usage.mts'
-import type { MissingSetting } from './settings/missing-setting.mts'
+import type { MissingSetting, SettingFix } from './settings/missing-setting.mts'
 import { isTransient, type HostTool } from './tools/host-tool.mts'
 import { signInOf } from './tools/sign-in-needed.mts'
 import { untilAborted } from './until-aborted.mts'
@@ -38,7 +45,6 @@ export interface GatewayOptions {
 	/** The gateway's own directory, for the state of the runs it serves. */
 	readonly home: string
 	readonly credentials: CredentialStore
-	readonly providers: ProviderSettings
 	/** The host halves of the tools the app may call. A run gets those its app version lists. */
 	readonly tools?: readonly HostTool[]
 	/** Sends model requests and package fetches. Default: the global `fetch`. */
@@ -49,10 +55,12 @@ export interface GatewayOptions {
 	readonly packageCache?: PackageCache
 }
 
-/** What a run may call through the gateway besides models: what its app declares. */
+/** What a run may call through the gateway: what its app declares. */
 export interface RunAccess {
 	/** The host tools its app lists. */
 	readonly tools: readonly string[]
+	/** The model providers its app declares, in the order a model is looked up. Default: none. */
+	readonly providers?: readonly ModelProviderDescription[]
 	/** The package registries its app restores from: public ones and connectors'. Default: none. */
 	readonly registries?: readonly PackageRegistry[]
 }
@@ -128,10 +136,15 @@ export interface Gateway {
 	/** What the run used of each model so far. */
 	readonly usage: (runId: string, abortSignal: AbortSignal) => Promise<RunUsage>
 	/**
-	 * Why each of `models` can't run now: no provider offers it, or the one that does has no key.
-	 * Empty when all can. A trigger checks the app's models with it before it makes a sandbox.
+	 * Why each agent's models, of `agentModels`, can't run now on `providers`: none of them is
+	 * offered by a provider with a key. Empty when every agent can run. A trigger checks the app's
+	 * models with it before it makes a sandbox.
 	 */
-	readonly unavailableModels: (models: readonly string[], abortSignal: AbortSignal) => Promise<MissingSetting[]>
+	readonly unavailableModels: (
+		providers: readonly ModelProviderDescription[],
+		agentModels: readonly ModelConfiguration[],
+		abortSignal: AbortSignal,
+	) => Promise<MissingSetting[]>
 	/** Which of `tools` this gateway has no host tool for. A trigger checks the app's tools with it before it makes a sandbox. */
 	readonly missingTools: (tools: readonly string[]) => string[]
 	/** Why each of `registries` can't be restored from: its connector isn't loaded. A trigger checks the app's registries with it. */
@@ -158,12 +171,97 @@ const packageEndpoint = 'packages'
 /** The answer to a call that came again after an engine restart: it may or may not have run. */
 const interruptedError = 'The engine stopped while this call ran, so whether it took effect is unknown.'
 
+/** A run's model lists: asked under the run's own signal, by provider name. */
+interface RunListings {
+	readonly stop: AbortController
+	readonly byProvider: Map<string, Promise<ProviderModels>>
+}
+
 /** Usage is counted also when the call was stopped right after the answer: it was paid for. */
 const neverAborted = new AbortController().signal
 
 /** What a provider without a key needs. */
 function setKeyHint(provider: string): string {
 	return `Set it with \`mesh-flow provider key ${provider}\`.`
+}
+
+/**
+ * Says why none of an agent's models can run, when no provider with a key offers one: a provider
+ * with a key that would offer one didn't list its models now, or didn't list that one for its key;
+ * the first provider that offers one has no key, or one set for where the config sent it before;
+ * or no provider in the config offers any.
+ */
+function unavailableMessage(
+	providers: readonly ModelProviderDescription[],
+	modelIds: readonly string[],
+	keys: ReadonlyMap<string, ProviderKey>,
+	listed: ReadonlyMap<string, ProviderModels>,
+	served: ServedModels,
+): MissingSetting {
+	for (const modelId of modelIds) {
+		for (const provider of providers) {
+			if (!hasKeyIn(keys)(provider.name) || offeredModel(provider, modelId) === undefined) continue
+			const models = listed.get(provider.name)
+			if (models?.source === 'failed')
+				return { message: `${models.reason} It may offer model ${modelId}: try again once it answers.`, fix: { kind: 'other' } }
+			if (served.has(provider.name))
+				return {
+					message: `Provider ${provider.name} doesn't list model ${modelId} for its key: the key may have no access to it. ${setKeyHint(provider.name)}`,
+					fix: { kind: 'provider-key', provider: provider.name },
+				}
+		}
+	}
+	const keyless = offeringProvider(providers, modelIds, () => true, served)
+	if (keyless === undefined)
+		return { message: modelIds.map((modelId) => notOfferedMessage(providers, modelId)).join(' '), fix: { kind: 'other' } }
+	const { name } = keyless.provider
+	const key = keys.get(name)
+	const fix: SettingFix = { kind: 'provider-key', provider: name }
+	if (key?.status === 'elsewhere')
+		return {
+			message: `Provider ${name}'s key was set for ${key.origin}, but the config now sends it to ${originText(keyless.provider)}, so it isn't used there. ${setKeyHint(name)}`,
+			fix,
+		}
+	return { message: `Provider ${name} offers model ${keyless.model.id} but has no API key. ${setKeyHint(name)}`, fix }
+}
+
+/**
+ * The models providers offer for a check or a loop, from what each listed: a provider that didn't
+ * list them goes by pi-ai's catalog. A compatible server that didn't list them offers nothing to a
+ * loop, which would otherwise be sent to it with any model, and anything to a trigger's check,
+ * which only asks whether a run may start.
+ */
+function servedModelsFrom(
+	providers: readonly ModelProviderDescription[],
+	listed: ReadonlyMap<string, ProviderModels>,
+	use: 'loop' | 'check',
+): ServedModels {
+	return new Map(
+		providers.flatMap((provider): [string, readonly Model<Api>[]][] => {
+			const models = listed.get(provider.name)
+			if (models === undefined) return []
+			if (models.source !== 'failed') return [[provider.name, models.usable]]
+			return use === 'loop' && provider.kind === openAiCompatibleKind ? [[provider.name, []]] : []
+		}),
+	)
+}
+
+/** Where the config sends `provider`'s requests, for a message: its origin, or a description for a kind the gateway doesn't know. */
+function originText(provider: ModelProviderDescription): string {
+	return providerOrigin(provider) ?? "an address the gateway doesn't know"
+}
+
+/** Whether a provider, by name, has a key for where the config sends it, in `keys`. */
+function hasKeyIn(keys: ReadonlyMap<string, ProviderKey>): (provider: string) => boolean {
+	return (provider) => keys.get(provider)?.status === 'set'
+}
+
+/** A resolved model as the sandbox gets it: for a compatible server, which pi-ai doesn't know, with the model described. */
+function resolvedModel({ provider, model }: OfferedModel): ResolvedModel {
+	const resolved: ResolvedModel = { provider: provider.name, kind: provider.kind, model: model.id }
+	if (provider.kind !== openAiCompatibleKind || provider.baseUrl === undefined) return resolved
+	const { id, contextWindow, maxTokens, reasoning } = model
+	return { ...resolved, compatible: { baseUrl: provider.baseUrl, model: { id, contextWindow, maxTokens, reasoning } } }
 }
 
 /** What a call that failed answers: why, and whether another try, or a sign-in first, may help. */
@@ -226,8 +324,13 @@ export function openGateway(options: GatewayOptions): Gateway {
 		if (call.type === 'open') return { result: await openLoop(runId, call.tools, abortSignal) }
 		if (call.type === 'close') return { result: await closeLoop(runId, call.endpoint, abortSignal) }
 		if (call.type === 'resolve-model') {
-			const { provider, model } = resolveModel(await options.providers.list(abortSignal), call.model)
-			return { result: { provider: provider.name, kind: provider.kind, model: model.id } satisfies ResolvedModel }
+			const listings = runListingsOf(runId)
+			const keys = await keysOf(state.providers, abortSignal)
+			const listed = await listedModels(state.providers, keys, listings, abortSignal)
+			const served = servedModelsFrom(state.providers, listed, 'loop')
+			const choice = offeringProvider(state.providers, call.models, hasKeyIn(keys), served)
+			if (choice === undefined) throw new Error(unavailableMessage(state.providers, call.models, keys, listed, served).message)
+			return { result: resolvedModel(choice) }
 		}
 		if (call.type === 'package') {
 			const asked = registryKey(call.request.registry)
@@ -244,7 +347,7 @@ export function openGateway(options: GatewayOptions): Gateway {
 			}
 			return { result, staged: fetched.body }
 		}
-		return { result: await callModel(runId, call.request, abortSignal) }
+		return { result: await callModel(runId, state.providers, call.request, abortSignal) }
 	}
 
 	const openLoop = (runId: string, loopTools: readonly string[], abortSignal: AbortSignal) =>
@@ -276,27 +379,103 @@ export function openGateway(options: GatewayOptions): Gateway {
 			abortSignal,
 		)
 
-	const unavailableModels = async (models: readonly string[], abortSignal: AbortSignal) => {
-		const providers = await options.providers.list(abortSignal)
-		const keys = new Set(await options.credentials.names(abortSignal))
-		return [...new Set(models)].flatMap((modelId): MissingSetting[] => {
-			const choice = offeringProvider(providers, modelId)
-			if (choice === undefined) return [{ message: noProviderMessage(providers, modelId), fix: { kind: 'provider', model: modelId } }]
-			const { provider } = choice
-			if (keys.has(providerCredential(provider.name))) return []
-			return [
-				{
-					message: `Provider ${provider.name} serves model ${modelId} but has no API key. ${setKeyHint(provider.name)}`,
-					fix: { kind: 'provider-key', provider: provider.name },
-				},
-			]
-		})
+	/**
+	 * Each run's model lists, by provider name: asked at the run's first loop that needs them, then
+	 * kept for the run. A run's lists are asked under its own signal, which `closeRun` aborts, so a
+	 * loop that stops doesn't stop another's wait for the same list.
+	 */
+	const runListings = new Map<string, RunListings>()
+
+	/** The lists of run `runId`, made at its first loop that needs them. */
+	const runListingsOf = (runId: string): RunListings => {
+		const known = runListings.get(runId)
+		if (known !== undefined) return known
+		const made: RunListings = { stop: new AbortController(), byProvider: new Map() }
+		runListings.set(runId, made)
+		return made
 	}
 
-	const callModel = async (runId: string, request: Extract<GatewayCall, { type: 'model' }>['request'], abortSignal: AbortSignal) => {
-		const choice = chosenModel(await options.providers.list(abortSignal), request.provider, request.model)
-		const key = await options.credentials.get(providerCredential(choice.provider.name), abortSignal)
-		if (key === undefined) throw new Error(`Provider ${choice.provider.name} has no API key. ${setKeyHint(choice.provider.name)}`)
+	/** Asks a provider for its models, or takes the run's list of it, made once. A list that failed is asked again next time. */
+	const listingOf = (provider: ModelProviderDescription, key: string, listings: RunListings): Promise<ProviderModels> => {
+		const known = listings.byProvider.get(provider.name)
+		if (known !== undefined) return known
+		const asked = providerModels(provider, { key, fetchFromHost }, listings.stop.signal)
+		listings.byProvider.set(provider.name, asked)
+		const forget = () => {
+			if (listings.byProvider.get(provider.name) === asked) listings.byProvider.delete(provider.name)
+		}
+		asked.then((models) => {
+			if (models.source === 'failed') forget()
+		}, forget)
+		return asked
+	}
+
+	/**
+	 * What each provider of `providers` with a key lists, asked at once: for a run's loop from the
+	 * run's `listings`, for a trigger's check afresh.
+	 */
+	const listedModels = async (
+		providers: readonly ModelProviderDescription[],
+		keys: ReadonlyMap<string, ProviderKey>,
+		listings: RunListings | undefined,
+		abortSignal: AbortSignal,
+	): Promise<ReadonlyMap<string, ProviderModels>> => {
+		const listed = await Promise.all(
+			providers.map(async (provider): Promise<[string, ProviderModels][]> => {
+				const providerKey = keys.get(provider.name)
+				if (providerKey?.status !== 'set') return []
+				const { key } = providerKey
+				const models =
+					listings === undefined
+						? await providerModels(provider, { key, fetchFromHost }, abortSignal)
+						: await untilAborted(listingOf(provider, key, listings), abortSignal)
+				return [[provider.name, models]]
+			}),
+		)
+		return new Map(listed.flat())
+	}
+
+	/** Each provider's key now, by name: whether it has one for where the config sends it. */
+	const keysOf = async (providers: readonly ModelProviderDescription[], abortSignal: AbortSignal) =>
+		new Map(
+			await Promise.all(
+				providers.map(async (provider) => [provider.name, await providerKeyOf(options.credentials, provider, abortSignal)] as const),
+			),
+		)
+
+	const unavailableModels = async (
+		providers: readonly ModelProviderDescription[],
+		agentModels: readonly ModelConfiguration[],
+		abortSignal: AbortSignal,
+	) => {
+		const keys = await keysOf(providers, abortSignal)
+		const listed = await listedModels(providers, keys, undefined, abortSignal)
+		const served = servedModelsFrom(providers, listed, 'check')
+		const missing = agentModels.flatMap((modelIds): MissingSetting[] => {
+			if (offeringProvider(providers, modelIds, hasKeyIn(keys), served) !== undefined) return []
+			return [unavailableMessage(providers, modelIds, keys, listed, served)]
+		})
+		// Two agents that need the same key say so once.
+		return [...new Map(missing.map((setting) => [setting.message, setting])).values()]
+	}
+
+	const callModel = async (
+		runId: string,
+		providers: readonly ModelProviderDescription[],
+		request: Extract<GatewayCall, { type: 'model' }>['request'],
+		abortSignal: AbortSignal,
+	) => {
+		const choice = chosenModel(providers, request.provider, request.model)
+		const providerKey = await providerKeyOf(options.credentials, choice.provider, abortSignal)
+		// Checked again for each call: the key only goes where it was set for.
+		if (providerKey.status !== 'set')
+			throw new Error(
+				`Provider ${choice.provider.name} has no API key for ${originText(choice.provider)}. ${setKeyHint(choice.provider.name)}`,
+			)
+		// The key goes only to the origin it was set for, also when a model's base URL isn't its kind's.
+		if (webOrigin(baseUrlOf(choice)) !== providerOrigin(choice.provider))
+			throw new Error(`Model ${choice.model.id} of provider ${choice.provider.name} isn't at the origin its key was set for.`)
+		const { key } = providerKey
 		const response: ModelResponse = await sendModelRequest(choice, request, key, { fetch: fetchFromHost, abortSignal })
 		const used = usageOf(response.body, choice.model)
 		await states.update(
@@ -334,6 +513,7 @@ export function openGateway(options: GatewayOptions): Gateway {
 					const fresh: RunState = {
 						tools: runTools,
 						registries,
+						providers: [...(access.providers ?? [])],
 						endpoints: {
 							[runEndpoint]: { loop: false, packages: false, tools: runTools, tokens: tokens.map(tokenHash) },
 							...(packageEndpointTokens.length === 0
@@ -451,7 +631,11 @@ export function openGateway(options: GatewayOptions): Gateway {
 			),
 		usage: async (runId, abortSignal) => (await states.load(runId, abortSignal))?.usage ?? {},
 		unavailableModels,
-		closeRun: (runId, abortSignal) => states.update(runId, (state) => ({ state: undefined, value: state?.usage ?? {} }), abortSignal),
+		closeRun: (runId, abortSignal) => {
+			runListings.get(runId)?.stop.abort(new Error(`Run ${runId} closed.`))
+			runListings.delete(runId)
+			return states.update(runId, (state) => ({ state: undefined, value: state?.usage ?? {} }), abortSignal)
+		},
 	})
 }
 

@@ -24,9 +24,9 @@ Vite into static files, plus a `mesh-flow ui` command in the engine that serves 
 
 ### 1. `mesh-flow ui` (host)
 
-A command next to `serve`, not part of it, for the same reason the provider commands aren't: the
-settings work on the home's files without a running engine, and a running one sees the change at
-once.
+A command next to `serve`, not part of it: credentials and connector settings work on the home's
+files without a running engine, and a running one sees the change at once. (Since providers moved
+into the app's config, the providers page needs the running engine.)
 
 - Listens on `127.0.0.1`, on a free port (`--port` to pick one), serves the built UI and an API
   under `/api`, and prints the URL, so you open it in the browser you choose.
@@ -88,12 +88,12 @@ Vertical slices, as rooted lays an app out, one folder per page with its `_route
 
 | Slice | Shows | Does |
 |---|---|---|
-| `runs` | a bar when the app still needs settings; every run: workflow, status, what it waits on; "needs input" and "needs login" on top | open a run, start a new one when the app has a user trigger |
-| `runs` (one run) | status, the run as bars (below), usage per model when done | answer a request, stop, resume, restart, sign in |
+| `runs` | a bar when the app still needs settings; every run that isn't archived: workflow, status, what it waits on; "needs input" and "needs login" on top | open a run, start a new one when the app has a user trigger; continue (asking first when the run started on another build than the deployed one), resume, archive or unarchive a run in its row; show the archived runs instead |
+| `runs` (one run) | status, its input, the run as bars (below), usage per model (so far while it goes on) | answer a request, stop, resume, continue (asking first, as in the list), archive, unarchive, sign in; follows the newest steps until scrolled up, then a Tail button follows them again |
 | `triggers` | the app's triggers; webhooks and schedules with whether a secret is set | start a workflow from its user trigger |
 | `start` | the user triggers when there are several; the workflow's parameters as a form, after the wizard; `/setup/` for the wizard alone | start a run (with an idempotency key per form, so a double click starts only one run), then go to it |
-| `settings/providers` | providers in order, kind, whether a key is set | add, set key, reorder, remove |
-| `settings/credentials` | credential names, never their values | set, remove; generate a webhook secret |
+| `settings/providers` | providers in order, kind, whether a key is set, models | link to the key's credential row |
+| `settings/credentials` | credential names, never their values | set; replace or remove from its row; generate a webhook secret |
 | `settings/connectors` | loaded connectors, and sign-ins under way with their URL and code | sign in |
 
 - **The run view** reads top to bottom as bars, one per step, built from the event tree:
@@ -120,8 +120,8 @@ Vertical slices, as rooted lays an app out, one folder per page with its `_route
 - **The wizard** is the start page asking the engine what the app is missing first, and showing
   one form per `fix` before the parameters. Nothing missing, no wizard.
 - **Forms** come from JSON Schema, which both workflow parameters and input request `fields` are.
-  A small renderer covers flat objects of strings, numbers, booleans, enums and arrays of enums,
-  which is what `input.text/yesNo/choice/choices` make; anything else gets a JSON text area that is
+  A small renderer covers objects of strings, numbers, booleans, enums, arrays of enums and fixed
+  values (`const`), nested objects as groups of fields; anything else gets a JSON text area that is
   checked by the same schema before it's sent.
 - **Updates** poll the API on the pages that change (runs, one run, sign-ins) every `pollInterval`,
   a `Duration` of two seconds. They stop with the component's abort signal (rooted's mount `signal`,
