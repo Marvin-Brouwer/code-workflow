@@ -75,16 +75,18 @@ every `exports` target except `source`, internal deps use `workspace:^`, and the
 
 Mirroring rooted, on Node 26 (npm 11, so OIDC works without switching Node versions):
 
-- `pr-validate.yml`: the PR title is a conventional commit (commitlint). The repository is squash
+- `pr-title.yml`: the PR title is a conventional commit (commitlint). The repository is squash
   only, so the PR title is the commit semantic-release reads. GitHub's squash default is set to
   "pull request title".
 - `release.yml`: on push to `main`, build, then `multi-semantic-release --ignore-private-packages`
   with `id-token: write`. Tags per package (`@mesh-flow/core@1.0.0-alpha.3`) and GitHub releases
-  with generated notes.
-- `first-publish.yml`: workflow dispatch with a package path and a granular token, publishes on
-  `alpha` with provenance.
-- `pack.yml`: on PRs, packs every package as an artifact; on dispatch, can publish a `preview`
-  dist-tag.
+  with generated notes. Run by hand with `preview`, it publishes the branch on a `preview`
+  dist-tag instead (rooted does that from `pack.yml`; here it has to be the same workflow file,
+  because a package's trusted publisher names one workflow).
+- `first-publish.yml`: workflow dispatch with a pnpm filter, publishes what isn't on npm yet on
+  `alpha` with provenance. The token is a short-lived repository secret, not an input as in
+  rooted: inputs show in a public repository's run details.
+- No `pack.yml`: the install test packs on every PR already.
 
 ### 5. An install test outside the workspace
 

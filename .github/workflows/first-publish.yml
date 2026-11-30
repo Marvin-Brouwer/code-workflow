@@ -1,0 +1,43 @@
+name: first publish
+
+# Publishes packages that aren't on npm yet, on the `alpha` dist-tag, with a granular npm token.
+# Trusted publishing can only be set up on a package that exists, so a new package goes out once
+# this way; after that, the release workflow publishes it over OIDC. See RELEASING.md.
+# pnpm skips any package whose version is already on npm, so running it on all of them is safe.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: pnpm filter for the packages to publish, such as @mesh-flow/core
+        required: true
+        default: './packages/*'
+
+concurrency:
+  group: first-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  first-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org/
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter './packages/*' build
+      - name: Publish
+        env:
+          FILTER: ${{ inputs.filter }}
+          # A repository secret only while packages are first published: delete it afterwards.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}
+        run: pnpm --filter "$FILTER" publish --tag alpha --no-git-checks

@@ -6,6 +6,26 @@ It comes with the `mesh-flow` command. The CLI is how you use it day to day. The
 
 ## Usage
 
+### Install it in your app
+
+An app is its own package: it depends on the packages its workflows import, and on the engine for the `mesh-flow` command. The packages are on the `alpha` dist-tag until the first stable release:
+
+```bash
+pnpm add @mesh-flow/core@alpha @mesh-flow/github@alpha
+pnpm add --save-dev @mesh-flow/engine@alpha
+pnpm add @mesh-flow/ui@alpha   # for `mesh-flow ui`
+```
+
+pnpm 10 runs no install scripts unless the app allows them, and the engine needs `koffi`'s. In the app's `pnpm-workspace.yaml`:
+
+```yaml
+allowBuilds:
+  koffi: true
+# Only when the app holds new releases back: mesh-flow releases often while on alpha.
+minimumReleaseAgeExclude:
+  - '@mesh-flow/*'
+```
+
 ### Run the engine
 
 There is one engine per machine and user. It runs in the foreground:
