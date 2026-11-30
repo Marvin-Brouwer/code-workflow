@@ -27,6 +27,7 @@ const publishSummaryFile = fileURLToPath(new URL('../pnpm-publish-summary.json',
 /** npm's error code for a package or version that isn't on the registry. */
 const notFoundCode = 'E404'
 
+/** What this script reads of pnpm-publish-summary.json. */
 const PublishSummary = z.object({ publishedPackages: z.array(z.object({ name: z.string(), version: z.string() })) })
 
 /** The git notes ref semantic-release keeps a release's channels in. */

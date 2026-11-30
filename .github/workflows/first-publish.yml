@@ -24,11 +24,14 @@ concurrency:
 
 jobs:
   first-publish:
-    # From main only: the tags that mark what it published would be lost when a branch is
-    # squash-merged.
-    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
+      # From main only: the tags that mark what it published would be lost when a branch is
+      # squash-merged. Failing, not skipping, so a run elsewhere can't look like it published.
+      - if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Run first publish on main."
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
