@@ -79,9 +79,11 @@ manifest points at, and siblings as `workspace:^`.
 
 As in rooted, on Node 26 (npm 11, so OIDC works without switching Node versions):
 
-- `pr-title.yml`: the PR title is a conventional commit (commitlint). The repository squash-merges,
-  so the PR title is the commit semantic-release reads. GitHub's squash default is set to "pull
-  request title" or "pull request title and commit details".
+- `pr-validate.yml`, as rooted's: every commit and the PR title are conventional commits
+  (commitlint, also as a husky `commit-msg` hook), and a bump level in the job summary shows what
+  the commits would release. The repository squash-merges, so the PR title is the commit
+  semantic-release reads. GitHub's squash default is set to "pull request title" or "pull request
+  title and commit details".
 - `release.yml`: on push to `main`, build, then `multi-semantic-release --ignore-private-packages`
   with `id-token: write`. Tags per package (`@mesh-flow/core@1.0.0-alpha.3`) and GitHub releases
   with generated notes. Run by hand with `preview`, it publishes the branch on a `preview`
@@ -120,7 +122,7 @@ only resolve because the workspace hoists them, and types that need a devDepende
   `@alpha`, `koffi` in `allowBuilds` (pnpm 10 blocks install scripts), and `@mesh-flow/*` in
   `minimumReleaseAgeExclude` when the app sets `minimumReleaseAge`, or fresh releases are held back
   for a day.
-- CLAUDE.md: PR titles are conventional commits.
+- CLAUDE.md: commit messages and PR titles are conventional commits.
 
 ## Delivery
 

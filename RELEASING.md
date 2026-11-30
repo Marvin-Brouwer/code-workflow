@@ -19,7 +19,10 @@ preview publishes every package, and one without a trusted publisher fails.
 ## How a release happens
 
 The repository squash-merges, so a pull request's title is the commit on `main`, and it has to be
-a conventional commit (the `pr title` workflow checks it, with `commitlint.config.mts`).
+a conventional commit. Every commit on the branch has to be one too: the husky `commit-msg` hook
+checks them locally, and the `pr validate` workflow checks the title and the commits, with
+`commitlint.config.mts`. Its bump level, in the job summary, shows what the commits would release;
+keep the title at least at that level.
 
 While on alpha, every release is the next `1.0.0-alpha.N`, whatever the type, and breaking changes
 need no migration or compatibility code. The types decide whether there is a release at all, and

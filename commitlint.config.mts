@@ -1,6 +1,7 @@
 /**
- * The pull request title check (`pr title` workflow). The repository squash-merges, so a title is
- * the commit on `main` that the release reads. See RELEASING.md.
+ * The conventional commit check, for commit messages (the husky `commit-msg` hook and the
+ * `pr validate` workflow) and pull request titles. The repository squash-merges, so a title is the
+ * commit on `main` that the release reads. See RELEASING.md.
  */
 import { RuleConfigSeverity, type UserConfig } from '@commitlint/types'
 

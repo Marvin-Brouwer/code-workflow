@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"prepare": "husky",
 		"poc:loop-typing": "pnpm --filter @pocs/loop-typing check",
 		"poc:e2b-pause": "pnpm --filter @pocs/e2b-pause start",
 		"poc:microsandbox-pause": "pnpm --filter @pocs/microsandbox-pause start",
@@ -27,6 +28,7 @@
 		"@types/node": "^26.6.6",
 		"@types/semver": "^7.8.0",
 		"eslint-plugin-unicorn": "80.0.0",
+		"husky": "^9.1.7",
 		"multi-semantic-release": "^3.1.0",
 		"oxfmt": "0.77.0",
 		"oxlint": "1.91.0",

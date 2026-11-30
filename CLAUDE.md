@@ -49,7 +49,8 @@ TypeScript in git, not something clicked together in a UI.
 
 - **Never force push** (no `--force`, `--force-with-lease`, amend or rebase of pushed commits). Fix
   a mistake with a new commit.
-- **Pull request titles are conventional commits** (`feat:`, `fix:`, `chore:` …): the repository
-  squash-merges, and the release reads them. See `RELEASING.md`.
+- **Commit messages and pull request titles are conventional commits** (`feat:`, `fix:`, `chore:`
+  …), checked by a husky hook and in CI: the repository squash-merges, and the release reads the
+  title. See `RELEASING.md`.
 - **Commit often, and commit working code:** small commits that each pass `pnpm lint`,
   `pnpm format:check` and the tests they touch.
