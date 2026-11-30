@@ -1,6 +1,6 @@
 # Plan: npm releases
 
-Status: proposed 2026-11-30. Blocked on moving the repository to a GitHub organization.
+Status: agreed 2026-11-30. The repository moved to `mesh-flow-org/mesh-flow`.
 
 ## Goal
 
@@ -29,23 +29,19 @@ completes a run, and a fix to one package ships as a release of that package alo
   with the `latest` placeholder branch rooted uses for semantic-release's branch check. Breaking
   changes don't need migrations while on alpha.
 
-## Open
-
-1. **Organization name** for the repository. The owner is in every `repository.url`, in the
-   provenance statement and in each trusted publisher, so it is settled before any publish.
-2. **Alpha, or plain majors.** semantic-release has no 0.x mode: a breaking change goes to the
-   next major. Either stay on `alpha` prereleases (above, needs rooted's semantic-release patch for
-   squash merges), or release `1.0.0` right away and let breaking changes bump the major. My pick:
-   alpha, because the API still changes weekly.
-3. **Backwards compatibility.** The rule "no compatibility code, nothing is published" can stay
-   while on alpha. It changes when the first stable release goes out.
+- **Alpha, not 0.x.** semantic-release has no 0.x mode: a breaking change goes to the next major.
+  So `main` stays on `alpha` prereleases (with rooted's semantic-release patch for squash merges)
+  until the first stable release.
+- **No backwards compatibility while on alpha.** No migrations or compatibility code until the
+  first stable release.
 
 ## What changes
 
 ### 1. The move
 
-Marvin moves `Marvin-Brouwer/code-workflow` to the organization. Then one commit updates
-`repository.url`, `homepage` and `bugs` in every package and the root README links.
+Done: the repository is `mesh-flow-org/mesh-flow`. One commit updates `repository.url`,
+`homepage` and `bugs` in every package and the root README links. Trusted publishers use owner
+`mesh-flow-org`, repository `mesh-flow`.
 
 ### 2. Package manifests
 
@@ -59,12 +55,14 @@ Marvin moves `Marvin-Brouwer/code-workflow` to the organization. Then one commit
   `dist/cli.mjs` (Node won't strip types under `node_modules`). Today that relies on pnpm's
   `publishConfig.bin`.
 
-How the last two get into the tarball depends on who runs the publish. `@semantic-release/npm`
-runs `npm publish`, which ignores `publishConfig.bin` and `publishConfig.exports` and doesn't
-rewrite `workspace:` ranges. So the release publishes with `pnpm publish` instead
-(`@semantic-release/npm` with `npmPublish: false` for the version bump, plus a publish step that
-runs pnpm), which handles all three. To verify in the first PR: pnpm publishes over OIDC with
-provenance. Fallback: a small prepack script that rewrites the manifest.
+`@semantic-release/npm` runs `npm publish`. `workspace:` ranges are fine: multi-semantic-release
+rewrites them to real versions before publishing, as in rooted. But npm ignores `publishConfig.bin`
+and `publishConfig.exports`, which rooted doesn't use. So the engine's bin and the `source`
+condition can't rely on `publishConfig`. The first PR settles it, in this order of preference: the
+bin points at `dist/cli.mjs` directly if pnpm's workspace linking copes with a bin built after
+install, otherwise a `prepack` script in the engine rewrites the manifest. `source` can stay
+published like in rooted (only resolvers that opt in read it), unless the install test shows a
+problem.
 
 ### 3. A package check in lint
 
@@ -107,7 +105,7 @@ only hoisted in the workspace, and the UI's built app not being in the tarball.
 
 ## Delivery
 
-After the move, as a stack:
+As a stack:
 
 1. Manifests, the package check, the install test (steps 1 to 3 and 5). No publishing yet.
 2. Workflows and `RELEASING.md` (steps 4 and 6).
