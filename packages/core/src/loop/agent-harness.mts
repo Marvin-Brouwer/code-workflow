@@ -69,7 +69,7 @@ const LoopRecords = defineDoc<{ byKey: Record<string, ConversationId>; results: 
 /**
  * Opens the harness. Every conversation gets Pi's coding tools (`read`, `write`, `edit`, `bash`) in
  * the workspace. There is no compaction: a loop that hits the context limit fails
- * ([design: Context](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#context)).
+ * ([design: Context](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#context)).
  */
 export async function openAgentHarness(options: AgentHarnessOptions, runSignal: AbortSignal): Promise<AgentHarness> {
 	const registry = createRegistry()

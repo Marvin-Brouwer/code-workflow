@@ -12,7 +12,7 @@ import { endingErrorResult, errorResult, textResult } from './tool-result.mts'
 /**
  * A tool as the agent gets it. Input that doesn't fit its schema goes back to the agent to fix. A
  * throw ends the loop with that error after this round: errors bail, they don't go back to the
- * agent ([design section 6](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#6-failure-and-cancellation)).
+ * agent ([design section 6](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#6-failure-and-cancellation)).
  */
 export function agentTool(specification: ToolSpecification, session: LoopSession): ToolRegistration {
 	const { parameters, unwrap } = toolParameters(specification.input)

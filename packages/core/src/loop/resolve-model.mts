@@ -3,7 +3,7 @@ import type { ModelRef } from '@earendil-works/pi-durable'
 
 /**
  * Finds the provider for a model id, model first: the first provider, in the order they were added,
- * that offers the model ([design section 7](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#model-providers)).
+ * that offers the model ([design section 7](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#model-providers)).
  */
 export function resolveModel(models: Models, modelId: string): ModelRef {
 	for (const provider of models.getProviders()) {

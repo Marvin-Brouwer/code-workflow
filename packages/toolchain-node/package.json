@@ -9,12 +9,12 @@
 		"npm",
 		"workflow"
 	],
-	"homepage": "https://github.com/Marvin-Brouwer/code-workflow/tree/main/packages/toolchain-node#readme",
-	"bugs": "https://github.com/Marvin-Brouwer/code-workflow/issues",
+	"homepage": "https://github.com/mesh-flow-org/mesh-flow/tree/main/packages/toolchain-node#readme",
+	"bugs": "https://github.com/mesh-flow-org/mesh-flow/issues",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Marvin-Brouwer/code-workflow.git",
+		"url": "git+https://github.com/mesh-flow-org/mesh-flow.git",
 		"directory": "packages/toolchain-node"
 	},
 	"files": [

@@ -92,7 +92,7 @@ export interface InterruptedCall {
 
 /**
  * The host side of tool calls and model calls
- * ([gateway plan](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/plans/gateway-tool-calls.md)):
+ * ([gateway plan](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/plans/gateway-tool-calls.md)):
  * it holds the credentials and runs everything that needs one, for runs in sandboxes that hold none.
  *
  * Each run gets an endpoint for its workflow code and model calls, each loop one for the tools in

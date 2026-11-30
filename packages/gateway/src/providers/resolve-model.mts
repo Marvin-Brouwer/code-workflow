@@ -10,7 +10,7 @@ export interface ModelChoice {
 
 /**
  * Model first: the first provider in the user's order that offers `modelId`
- * ([design section 7](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#model-providers)).
+ * ([design section 7](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#model-providers)).
  * Throws, naming what is offered, when none does.
  */
 export function resolveModel(providers: readonly ProviderSetting[], modelId: string): ModelChoice {

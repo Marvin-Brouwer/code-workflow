@@ -34,7 +34,7 @@ per POC under `pocs/`, a root script `poc:<name>`, and a README per POC with the
 run it, Findings and an outcome line (✅ adopted / ❌ not adopted).
 
 ```text
-code-workflow/
+mesh-flow/
   CLAUDE.md, docs/design.md, docs/decisions.md   from the starter
   examples/big-repo/, packages/*                 the reference workflow and its packages; workspace members since MVP step 7
   pocs/

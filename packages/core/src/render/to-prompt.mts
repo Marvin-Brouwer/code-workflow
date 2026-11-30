@@ -1,7 +1,7 @@
 /**
  * Lets a value decide how it appears in a prompt. A story can render as the path of its Markdown
  * dump, a folder as its path and a listing, so a prompt never gets more of a value than the agent
- * needs ([design: Context](https://github.com/Marvin-Brouwer/code-workflow/blob/main/docs/design.md#context)).
+ * needs ([design: Context](https://github.com/mesh-flow-org/mesh-flow/blob/main/docs/design.md#context)).
  *
  * ```ts
  * const story = { key: 'ABC-1', path: 'stories/ABC-1.md', [toPrompt]: () => 'stories/ABC-1.md' }
